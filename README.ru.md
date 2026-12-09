@@ -1,36 +1,55 @@
-# dotvoice: ChatGPT Voice на Echo Dot 2
+# dotvoice: голосовой ассистент на Echo Dot 2
 
 [English version](README.md)
 
-dotvoice превращает Amazon Echo Dot второго поколения в колонку с ChatGPT Voice.
-Говорите «Hey Jarvis» и разговаривайте с ChatGPT через свой аккаунт ChatGPT. Без
-Alexa, без облака Amazon и без домашнего сервера: всё работает на самой колонке.
-Сначала Echo разблокируют и ставят на неё emOS с прошивкой EchoMuse
-([EchoMuse](https://github.com/wilbowes/EchoMuse)); dotvoice — ассистент поверх неё.
+dotvoice превращает Amazon Echo Dot второго поколения в голосового ассистента на
+ваш выбор: ChatGPT Voice через свой аккаунт ChatGPT, Gemini Live, OpenAI Realtime
+или своя связка «распознавание речи → любая языковая модель → синтез речи».
+Говорите «Hey Jarvis» и разговаривайте. Без Alexa, без облака Amazon и без
+домашнего сервера: всё работает на самой колонке. Сначала Echo разблокируют и ставят
+на неё emOS с прошивкой EchoMuse ([EchoMuse](https://github.com/wilbowes/EchoMuse));
+dotvoice — ассистент поверх неё.
 
-> **В режиме ChatGPT колонка только разговаривает.** У ChatGPT Voice и ChatGPT Dot
-> здесь нет инструментов: голосом не поставить таймер, не поменять громкость и не
-> включить радио. Для этого есть кнопки громкости, кнопка действия и страница
-> колонки. Нужны голосовые команды — выберите движок на API-ключах (`gemini_live`,
-> `openai_realtime`, `pipeline`), см. [docs/ENGINES.md](docs/ENGINES.md).
+## Как она разговаривает: на выбор
+
+| `engine` | Что | Нужно | Голосовые команды |
+|---|---|---|---|
+| `chatgpt` | ChatGPT Voice | аккаунт ChatGPT | нет, только разговор |
+| `chatgpt_dot` | один из ваших ChatGPT Dot | аккаунт ChatGPT | нет, только разговор |
+| `gemini_live` | Gemini Live API | ключ Google AI Studio (есть бесплатный уровень) | да |
+| `openai_realtime` | OpenAI Realtime API | ключ OpenAI API | да |
+| `pipeline` | распознавание → модель → синтез: OpenAI, Claude, ElevenLabs, OpenRouter или локальные серверы | их ключи; для локальных — не нужны | да |
+
+- **Голосовые команды**: таймеры, будильники, громкость, радио, подкасты, звуки для
+  сна, погода, поиск в интернете, память, поиск телефона, Home Assistant. С ChatGPT
+  это делают кнопки громкости, кнопка действия и страница колонки.
+- При установке ничего выбирать не нужно: после неё на странице колонки
+  выбирается движок, вводятся ключи и задаётся запасной (не ответил ChatGPT —
+  отвечает Gemini).
+- Кнопка действия может запускать другой движок: «Hey Jarvis» — разговор с
+  ChatGPT, кнопка — Gemini с голосовыми командами (`[routes] button`).
+- Готовые конфиги других поставщиков: [deploy/profiles/](deploy/profiles/). Все
+  настройки: [deploy/dotvoice.example.toml](deploy/dotvoice.example.toml). Подробно:
+  [docs/ENGINES.md](docs/ENGINES.md).
 
 ## Прежде чем начать
 
-- **Неофициально.** Движки `chatgpt` и `chatgpt_dot` ходят в те же голосовые
+- **Движки ChatGPT неофициальные.** `chatgpt` и `chatgpt_dot` ходят в те же голосовые
   эндпоинты, что и веб-версия chatgpt.com, под вашим аккаунтом. OpenAI может поменять
-  их в любой день, и проект перестанет работать до обновления. Убедитесь, что такое
-  использование допустимо для вашего аккаунта по условиям OpenAI.
+  их в любой день, и они перестанут работать до обновления проекта. Убедитесь, что
+  такое использование допустимо для вашего аккаунта по условиям OpenAI. Движки на
+  API-ключах работают через официальные API.
 - **Разблокировка может окирпичить Echo.** Следуйте руководству EchoMuse и сохраните
   резервный образ, который оно выдаёт.
-- Проект не связан с OpenAI, Amazon и EchoMuse.
+- Проект не связан с OpenAI, Google, Amazon и EchoMuse.
 
 ## Что нужно
 
 - Echo Dot **2-го поколения** (модель RS03QR, 2016). Другие поколения не поддерживаются.
 - Кабель micro-USB с передачей данных, а не только зарядкой.
-- Mac или Linux с Docker, Python 3, Chrome или Edge и [Codex CLI](https://github.com/openai/codex)
-  (`npm i -g @openai/codex`) для входа в ChatGPT.
-- Аккаунт ChatGPT с голосом.
+- Mac или Linux с Docker, Python 3 и Chrome или Edge. Для ChatGPT ещё
+  [Codex CLI](https://github.com/openai/codex) (`npm i -g @openai/codex`) для входа.
+- Аккаунт ChatGPT с голосом или API-ключ выбранного движка.
 - Wi-Fi с WPA2 (сети только с WPA3 не подходят).
 
 ## Установка
@@ -42,16 +61,21 @@ uvx firebreak@latest unlock              # 1. разблокировать Echo 
 tools/provision.sh up                    # 2. контроллер EchoMuse: emOS, Wi-Fi, модели слова
 tools/fetch-release.sh                   # 3. скачать программы для Echo
 python3 tools/bootstrap-ssh.py           # 4. SSH на Echo через USB-кабель
-tools/provision.sh init                  # 5. свой конфиг и ключи в deploy/local/
-tools/chatgpt-login.sh                   # 6. сессия ChatGPT для колонки
-tools/provision.sh install               # 7. залить, переключить Echo на dotvoice, проверить
-tools/provision.sh down                  # 8. контроллер больше не нужен
+tools/provision.sh init                  # 5. свой конфиг в deploy/local/
+tools/provision.sh install               # 6. залить, переключить Echo на dotvoice, проверить
+tools/provision.sh down                  # 7. контроллер больше не нужен
+tools/provision.sh page                  # 8. страница колонки: выбрать движок, вставить ключ
 ```
+
+Для ChatGPT ключ не нужен: `tools/chatgpt-login.sh push` входит в ваш аккаунт
+на колонке.
 
 ## Как пользоваться
 
 - **«Hey Jarvis»**, потом говорить. Разговор идёт, пока вы говорите, и закрывается
-  после 25 с тишины.
+  после 25 с тишины. Колонка слушает одно слово: Hey Jarvis, Alexa, Hey Mycroft или
+  Hey Rhasspy (`[edge] wake_model`), или обученное на вашем голосе:
+  [tools/wake/](tools/wake/).
 - **Кнопка действия** (с точкой): начать разговор; во время разговора — положить
   трубку; остановить музыку и будильник.
 - **Кнопки громкости**: громкость.
@@ -79,18 +103,6 @@ Echo Dot 2 (emOS)
 dotvoice изображает для прошивки контроллер EchoMuse прямо на колонке. Сторож
 (`tools/edge-autostart.sh`) запускает его при загрузке и перезапускает за секунды
 после падения или зависания. Подробно: [docs/ON-DEVICE.md](docs/ON-DEVICE.md).
-
-| `engine` | Что | Оплата | Команды голосом |
-|---|---|---|---|
-| `chatgpt` | ChatGPT Voice | ваш аккаунт ChatGPT | нет |
-| `chatgpt_dot` | ChatGPT Dot | ваш аккаунт ChatGPT | нет |
-| `gemini_live` | Gemini Live API | ключ Google AI Studio (есть бесплатный уровень) | да |
-| `openai_realtime` | OpenAI Realtime API | ключ OpenAI API | да |
-| `pipeline` | распознавание → LLM → синтез, любые провайдеры или локальные серверы | ключи | да |
-| `mock` | повторяет сказанное | — | нет |
-
-Готовые конфиги: [deploy/profiles/](deploy/profiles/). Все настройки:
-[deploy/dotvoice.example.toml](deploy/dotvoice.example.toml).
 
 ## Обновление
 

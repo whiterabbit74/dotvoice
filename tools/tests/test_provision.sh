@@ -74,11 +74,14 @@ echo "$out" | grep -q "is damaged" || fail "no checksum message: $out"
 cp "$T/sum" "$T/kit/bin/dotvoice-armv7.sha256"
 echo "OK: a bad checksum stops install"
 
-# 3. ChatGPT engine without a session: install says how to log in.
+# 3. No session or key yet: install goes on (they can come later) and says how.
 echo 'engine = "chatgpt"' > "$T/local/dotvoice.toml"
-out=$(sh "$P" install 2>&1) && fail "install without a ChatGPT session"
-echo "$out" | grep -q "chatgpt-login.sh" || fail "no login hint: $out"
-echo "OK: ChatGPT without a session points to chatgpt-login.sh"
+out=$(sh "$P" install 2>&1) || fail "install without a ChatGPT session: $out"
+echo "$out" | grep -q "WARNING.*chatgpt-login.sh" || fail "no login hint: $out"
+echo 'engine = "gemini_live"' > "$T/local/dotvoice.toml"
+out=$(sh "$P" install 2>&1) || fail "install with Gemini and no key: $out"
+echo "$out" | grep -q "WARNING.*no GEMINI_API_KEY yet" || fail "no key hint: $out"
+echo "OK: no ChatGPT session or Gemini key: install goes on with a hint"
 
 # 4. Broken config: install stops at check-config.
 echo 'engne = "mock"' > "$T/local/dotvoice.toml"
@@ -109,11 +112,14 @@ DV_FORCE_PUSH=1 sh "$P" install >/dev/null 2>&1 || fail "forced install"
 grep -q sk-test2 "$ENV_ON" && grep -q sk-from-page "$ENV_ON.prev" || fail "DV_FORCE_PUSH did not replace with a .prev copy"
 echo "OK: keys changed on the speaker are kept; DV_FORCE_PUSH replaces them with a .prev copy"
 
-# 6b. page: the link carries the token from the speaker's env.
+# 6b. page: the link carries the token from the speaker's env, then the Keys password.
 printf 'DOTVOICE_CONTROL_TOKEN=fake-panel-token-for-tests\n' >> "$ENV_ON"
 out=$(sh "$P" page 2>&1) || fail "page: $out"
 [ "$out" = "http://echo:7701/#token=fake-panel-token-for-tests" ] || fail "page link: $out"
-echo "OK: page prints the link with the token"
+printf 'DOTVOICE_KEYS_PASSWORD=fake-keys-pass\n' >> "$ENV_ON"
+out=$(sh "$P" page 2>&1) || fail "page: $out"
+[ "$(echo "$out" | sed -n 2p)" = "Keys tab password: fake-keys-pass" ] || fail "page password: $out"
+echo "OK: page prints the link with the token and the Keys password"
 
 # 7. Rollback.
 sh "$P" rollback >/dev/null || fail "rollback"
@@ -127,3 +133,11 @@ grep -q '^engine = "chatgpt"' "$T/local2/dotvoice.toml" || fail "init config is 
 [ "$(ls -l "$T/local2/dotvoice.env" | cut -c1-10)" = "-rw-------" ] || fail "init env mode"
 grep -Eq '^DOTVOICE_CONTROL_TOKEN=[0-9a-f]{32}$' "$T/local2/dotvoice.env" || fail "no panel token"
 echo "OK: init makes a ChatGPT config and a private env with a panel token"
+
+# 9. init ENGINE: the copy uses that engine; an unknown one is refused.
+rm -rf "$T/local3"
+out=$(DV_LOCAL="$T/local3" sh "$P" init gemini_live) || fail "init gemini_live"
+grep -q '^engine = "gemini_live"' "$T/local3/dotvoice.toml" || fail "init engine not set"
+echo "$out" | grep -q GEMINI_API_KEY || fail "no key hint after init: $out"
+DV_LOCAL="$T/local4" sh "$P" init alexa >/dev/null 2>&1 && fail "init accepted an unknown engine"
+echo "OK: init ENGINE sets the engine and names its key"

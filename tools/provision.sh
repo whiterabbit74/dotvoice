@@ -4,12 +4,14 @@
 #   tools/provision.sh up          start the EchoMuse controller in Docker (installs emOS, once)
 #   tools/provision.sh down        stop it (its data stays in ./echomuse-provision)
 #   (then: python3 tools/bootstrap-ssh.py — SSH over the USB cable)
-#   tools/provision.sh init        create deploy/local/dotvoice.toml and dotvoice.env (600)
+#   tools/provision.sh init [ENGINE]  create deploy/local/dotvoice.toml and dotvoice.env (600);
+#                                  ENGINE: chatgpt (default), chatgpt_dot, gemini_live,
+#                                  openai_realtime, pipeline
 #   tools/provision.sh check       check the Echo: SSH, emOS, space, memory, wake word models
 #   tools/provision.sh install     checks, upload everything, switch to dotvoice, verify
 #   tools/provision.sh verify      is dotvoice running on the Echo (process, ports, log)
 #   tools/provision.sh logs        last 60 lines of the dotvoice log
-#   tools/provision.sh page        print the speaker's page link with its token
+#   tools/provision.sh page        print the speaker's page link (with its token) and Keys password
 #   tools/provision.sh rollback    switch off: the Echo goes back to the EchoMuse controller
 #
 # The Echo address comes from deploy/local/echo.env (bootstrap-ssh.py writes it),
@@ -108,6 +110,14 @@ put_kept() { # put_kept LOCAL REMOTE NAME
 }
 
 # Files on this computer: present, intact, keys not readable by others.
+# need_key VAR ENGINE: the key is in the local env, or already on the speaker (keys page).
+need_key() {
+  if grep -q "^$1=..*" "$ENVF" 2>/dev/null; then ok "$1 is set"
+  elif [ -n "${ECHO:-}" ] && remote "grep -q '^$1=..*' /data/local/etc/dotvoice.env" 2>/dev/null; then
+    ok "$1 is on the speaker"
+  else warn "no $1 yet: $2 answers once it is on the speaker's page (Keys) or in $ENVF"; fi
+}
+
 preflight() {
   echo "Files on this computer:"
   FAIL=0
@@ -124,11 +134,15 @@ preflight() {
     if [ "$(ls -l "$ENVF" | cut -c5-10)" = "------" ]; then ok "dotvoice.env is private"
     else warn "others can read dotvoice.env: chmod 600 $ENVF"; fi
   fi
+  case "$(sed -n 's/^engine *= *"\([a-z_]*\)".*/\1/p' "$CFG" 2>/dev/null | head -1)" in
+    gemini_live) need_key GEMINI_API_KEY gemini_live ;;
+    openai_realtime) need_key OPENAI_API_KEY openai_realtime ;;
+  esac
   if [ -f "$CFG" ] && grep -q '^engine *= *"chatgpt' "$CFG" && [ ! -f "$AUTH" ]; then
     if [ -n "${ECHO:-}" ] && remote "[ -s /data/local/etc/dotvoice/codex-auth.json ]" 2>/dev/null; then
       ok "ChatGPT session is on the speaker"
     else
-      bad "engine is ChatGPT but there is no $AUTH: tools/chatgpt-login.sh"
+      warn "no ChatGPT session yet: tools/chatgpt-login.sh, before or after install"
     fi
   fi
   [ "$FAIL" = 0 ] || die "fix the files above and run again"
@@ -195,7 +209,7 @@ verify() {
   errs=$(remote 'grep -E " (ERROR|WARN) " /tmp/dotvoice.log 2>/dev/null | tail -n 5' 2>/dev/null || true)
   [ -z "$errs" ] || { warn "last warnings in the log:"; echo "$errs" | sed 's/^/           /'; }
   [ "$FAIL" = 0 ] || die "dotvoice is not fully working, see above"
-  echo "Done: say the wake word. The speaker's page: tools/provision.sh page prints its link."
+  echo "Done: say the wake word. The speaker's page: tools/provision.sh page prints its link and the Keys password."
 }
 
 target() { [ -n "${1:-}" ] && ECHO=$1; need_echo; }
@@ -224,8 +238,12 @@ case "${1:-}" in
     echo "Then: python3 tools/bootstrap-ssh.py (Echo still on USB)." ;;
   init)
     mkdir -p "$LOCAL"
+    eng=${2:-chatgpt}
+    case "$eng" in chatgpt|chatgpt_dot|gemini_live|openai_realtime|pipeline) ;;
+      *) die "unknown engine $eng: chatgpt, chatgpt_dot, gemini_live, openai_realtime or pipeline" ;; esac
     if [ -f "$CFG" ]; then echo "$CFG exists, left as is"; else
-      cp "$ROOT/deploy/dotvoice.toml" "$CFG"; echo "created $CFG (engine: ChatGPT Voice)"; fi
+      sed "s/^engine = \"chatgpt\"/engine = \"$eng\"/" "$ROOT/deploy/dotvoice.toml" > "$CFG"
+      echo "created $CFG (engine: $eng)"; fi
     if [ -f "$ENVF" ]; then echo "$ENVF exists, left as is"; else
       umask 077
       tok=$(python3 -c 'import secrets; print(secrets.token_hex(16))')
@@ -245,7 +263,12 @@ DV_FW_UDP="6001:6011"
 EOT
       echo "created $ENVF (600) with a panel token"
     fi
-    [ -f "$AUTH" ] || echo "next: tools/chatgpt-login.sh (ChatGPT session for the speaker)" ;;
+    case "$eng" in
+      chatgpt) [ -f "$AUTH" ] || echo "next: tools/chatgpt-login.sh (ChatGPT session for the speaker)" ;;
+      chatgpt_dot) echo "next: set [chatgpt] dot_id in $CFG, then tools/chatgpt-login.sh" ;;
+      gemini_live) echo "key: GEMINI_API_KEY=... in $ENVF now, or on the speaker's page after install (https://aistudio.google.com/apikey)" ;;
+      *) echo "key: OPENAI_API_KEY=... in $ENVF now, or on the speaker's page after install" ;;
+    esac ;;
   check)
     target "${2:-}"
     check ;;
@@ -287,7 +310,9 @@ EOT
     target "${2:-}"
     t=$(panel_token)
     [ -n "$t" ] || die "no DOTVOICE_CONTROL_TOKEN on the Echo yet: dotvoice writes one at its first start (tools/provision.sh verify)"
-    echo "http://$ECHO:7701/#token=$t" ;;
+    echo "http://$ECHO:7701/#token=$t"
+    pw=$(remote 'grep "^DOTVOICE_KEYS_PASSWORD=" /data/local/etc/dotvoice.env 2>/dev/null | cut -d= -f2-' 2>/dev/null | tr -d '"\r')
+    [ -z "$pw" ] || echo "Keys tab password: $pw" ;;
   rollback)
     target "${2:-}"
     remote "HOME_CONTROLLER='${HOME_CONTROLLER:-}' sh /data/local/bin/edge-mode.sh off"
@@ -295,5 +320,5 @@ EOT
   down)
     cd "$DIR" && docker compose -f docker-compose.deploy.yml down
     echo "Controller stopped. Its data is in $DIR/data." ;;
-  *) sed -n '2,23p' "$0"; exit 2 ;;
+  *) sed -n '2,25p' "$0"; exit 2 ;;
 esac

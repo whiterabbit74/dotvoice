@@ -127,7 +127,17 @@ async fn run(ca: Option<PathBuf>) -> Result<()> {
         }
         Cmd::CheckConfig { config } => {
             let c = config::Config::load(&config)?;
-            let e = engine::Engine::from_config(&c)?;
+            let no_session = chatgpt_session_missing(&c);
+            if no_session.is_some()
+                && c.engine == config::EngineKind::ChatgptDot
+                && c.chatgpt.dot_id.is_none()
+            {
+                anyhow::bail!("[chatgpt] dot_id не задан");
+            }
+            let name = match no_session {
+                Some(_) => c.engine.as_str(),
+                None => engine::Engine::from_config(&c)?.name(),
+            };
             let onoff = |b: bool| {
                 if b {
                     "включено"
@@ -137,9 +147,14 @@ async fn run(ca: Option<PathBuf>) -> Result<()> {
             };
             println!(
                 "конфиг в порядке: движок {}, жду Echo на {}",
-                e.name(),
-                c.edge.listen
+                name, c.edge.listen
             );
+            if let Some(p) = no_session {
+                println!(
+                    "  ВНИМАНИЕ: нет сессии ChatGPT ({}): tools/chatgpt-login.sh; до неё звонок скажет, что ассистент недоступен",
+                    p.display()
+                );
+            }
             println!(
                 "язык: {} ({})",
                 c.language,
@@ -304,10 +319,31 @@ async fn run(ca: Option<PathBuf>) -> Result<()> {
     }
 }
 
+/// Основной движок ChatGPT, а файла сессии ещё нет (chatgpt-login.sh не запускали).
+fn chatgpt_session_missing(c: &config::Config) -> Option<&std::path::Path> {
+    let chatgpt = matches!(
+        c.engine,
+        config::EngineKind::Chatgpt | config::EngineKind::ChatgptDot
+    );
+    c.chatgpt
+        .auth_file
+        .as_deref()
+        .filter(|p| chatgpt && !p.exists())
+}
+
 /// Общее состояние + фоновые задачи (таймеры, HTTP-управление).
 fn start(c: config::Config, clock: Arc<dotvoice::clock::Clock>) -> Result<Arc<Runtime>> {
     // Проверяем основной движок сразу, чтобы не узнать об ошибке на звонке.
-    engine::Engine::from_config(&c)?;
+    // Нет сессии ChatGPT — не ошибка конфига: колонка и страница работают,
+    // ключ или сессию добавляют после установки (страница, chatgpt-login.sh).
+    if let Some(p) = chatgpt_session_missing(&c) {
+        tracing::warn!(
+            "нет сессии ChatGPT ({}): звонки ждут tools/chatgpt-login.sh",
+            p.display()
+        );
+    } else {
+        engine::Engine::from_config(&c)?;
+    }
     if c.chatgpt.auth_kind == auth::AuthKind::Codex
         && let Some(p) = c.chatgpt.auth_file.clone()
     {

@@ -2,8 +2,9 @@
 
 [English version](INSTALL.md)
 
-От Echo Dot в коробке до разговора с ChatGPT. Отведите на это вечер; рискованный шаг —
-разблокировка. Команды выполняются на компьютере из папки репозитория.
+От Echo Dot в коробке до разговора с ассистентом: ChatGPT Voice, Gemini Live, OpenAI
+Realtime или своя связка «распознавание → модель → синтез». Отведите на это вечер;
+рискованный шаг — разблокировка. Команды выполняются на компьютере из папки репозитория.
 
 ## 0. Проверьте колонку
 
@@ -19,8 +20,9 @@
 - Python 3, [uv](https://docs.astral.sh/uv/), adb и fastboot.
   Mac: `brew install uv android-platform-tools`.
 - Chrome или Edge (мастер EchoMuse работает через WebUSB).
-- [Codex CLI](https://github.com/openai/codex): `npm i -g @openai/codex` или
-  `brew install codex`. Нужен один раз, чтобы колонка вошла в ChatGPT.
+- Только для движков ChatGPT: [Codex CLI](https://github.com/openai/codex),
+  `npm i -g @openai/codex` или `brew install codex`. Нужен один раз, чтобы колонка
+  вошла в ChatGPT.
 - SSH-ключ: `ls ~/.ssh/id_ed25519.pub` или создать: `ssh-keygen -t ed25519`.
 - Этот репозиторий: `git clone https://github.com/whiterabbit74/dotvoice.git && cd dotvoice`.
 
@@ -56,8 +58,9 @@ Chrome откройте `http://<IP этого компьютера>:8768`:
 3. Wi-Fi: имя и пароль. Только WPA2, WPA3 не работает. Если Echo не получает адрес, а
    у роутера одно имя сети для 2,4 и 5 ГГц, временно выключите 5 ГГц.
 4. Когда кольцо пульсирует белым, Echo ждёт одобрения: **Approve & Add to Fleet**.
-5. Config → Wake word → **On this Echo**, слово **Hey Jarvis**. Модели скачаются на
-   Echo; дождитесь, пока дашборд это покажет.
+5. Config → Wake word → **On this Echo**, слово **Hey Jarvis**. Готовые модели (Hey
+   Jarvis, Alexa, Hey Mycroft, Hey Rhasspy) скачаются на Echo; дождитесь, пока
+   дашборд это покажет. Какое слово слушать, dotvoice задаст на шаге 6.
 
 Контроллер не выключайте до шага 7.
 
@@ -87,24 +90,25 @@ python3 tools/bootstrap-ssh.py
 **Закрепите этот IP в роутере** (резервирование DHCP по MAC-адресу Echo), чтобы он не
 менялся. Если IP всё же сменился, поправьте `deploy/local/echo.env`.
 
-## 6. Конфиг, ключи, сессия ChatGPT
+## 6. Конфиг
 
 ```sh
 tools/provision.sh init
-tools/chatgpt-login.sh
 ```
 
 - `init` создаёт `deploy/local/dotvoice.toml` (ChatGPT Voice, Hey Jarvis) и
   `deploy/local/dotvoice.env` (права 600) со случайным токеном для веб-страницы. git
   игнорирует `deploy/local/`.
-- Откройте `deploy/local/dotvoice.toml` и задайте `language`, `[assistant] timezone`, а в
-  `[chatgpt]` — `timezone` и `timezone_offset_min`.
-- `chatgpt-login.sh` открывает браузер: войдите в тот аккаунт ChatGPT, которым будет
-  пользоваться колонка. Колонка получает свою сессию в `deploy/local/codex-auth.json`.
-  Не копируйте вместо этого свой `~/.codex/auth.json`: колонка и ваш Codex CLI начнут
-  выкидывать друг друга из аккаунта. dotvoice продлевает сессию сам.
-- Для ChatGPT Dot: `engine = "chatgpt_dot"` и `[chatgpt] dot_id` — часть адреса
-  страницы Dot после `/dots/`.
+- Откройте `deploy/local/dotvoice.toml` и задайте `language` (например `ru-RU`,
+  `en-US`, `de-DE`) и `[assistant] timezone`; для ChatGPT ещё `timezone` и
+  `timezone_offset_min` в `[chatgpt]`.
+- **Слово пробуждения**: `[edge] wake_model` — `hey_jarvis_v0.1`; на колонке есть и
+  `alexa_v0.1`, `hey_mycroft_v0.1`, `hey_rhasspy_v0.1`. Колонка слушает одно слово.
+  Слово, обученное на вашем голосе: [tools/wake/](../tools/wake/), затем `NAME.onnx`
+  в `deploy/local/wake/` и `wake_model = "NAME"`.
+- Движок и ключ сейчас выбирать не нужно: их задают на странице колонки после
+  установки (шаг 8). Если уже знаете, `tools/provision.sh init gemini_live` и ключ в
+  `deploy/local/dotvoice.env` делают то же отсюда.
 
 ## 7. Установка
 
@@ -122,12 +126,36 @@ tools/provision.sh down
 `tools/provision.sh down`, выдерните Echo из розетки на 5 секунд, затем
 `tools/provision.sh verify`.
 
-## 8. Проверьте
+## 8. Выберите движок
+
+```sh
+tools/provision.sh page
+```
+
+Команда печатает ссылку на страницу колонки и пароль вкладки «Ключи». Откройте ссылку
+на телефоне или компьютере (та же Wi-Fi); браузер её запомнит.
+
+| Движок | Что сделать |
+|---|---|
+| ChatGPT Voice (по умолчанию) | `tools/chatgpt-login.sh push`: откроется браузер, войдите в аккаунт ChatGPT, которым будет пользоваться колонка |
+| ChatGPT Dot | то же, затем в `deploy/local/dotvoice.toml` `engine = "chatgpt_dot"` и `[chatgpt] dot_id` — часть адреса страницы Dot после `/dots/`; `tools/push-echo-config.sh` |
+| Gemini Live | страница, «Ключи»: `GEMINI_API_KEY` (https://aistudio.google.com/apikey); «Связки»: сделать Gemini Live основной |
+| OpenAI Realtime | «Ключи»: `OPENAI_API_KEY` (https://platform.openai.com/api-keys); «Связки»: OpenAI Realtime |
+| Своя связка | «Ключи»: ключи нужных провайдеров; «Связки»: распознавание, модель и голос |
+
+- Ключи пишутся сразу на колонку, действуют сразу и больше не показываются. Кнопка
+  «Проверить» ходит только в бесплатные эндпоинты.
+- В «Связках» задаётся и запасная: если основная не ответила, отвечает она.
+- `chatgpt-login.sh` даёт колонке свою сессию. Не копируйте вместо этого свой
+  `~/.codex/auth.json`: колонка и ваш Codex CLI начнут выкидывать друг друга из
+  аккаунта. dotvoice продлевает сессию сам.
+
+## 9. Проверьте
 
 | Действие | Что должно быть |
 |---|---|
 | Сказать «Hey Jarvis» | Кольцо загорается сразу; можно говорить |
-| Спросить что-нибудь | ChatGPT отвечает за несколько секунд |
+| Спросить что-нибудь | Ассистент отвечает за несколько секунд |
 | Сказать «Hey Jarvis» во время ответа | Замолкает и слушает |
 | Молчать | Кольцо гаснет примерно через 25 с |
 | Нажать кнопку действия во время разговора | Разговор заканчивается |
@@ -140,6 +168,8 @@ tools/provision.sh down
 - Лог: `tools/provision.sh logs`; состояние: `tools/provision.sh verify`.
 - **Сессия ChatGPT кончилась** (смена пароля, «выйти на всех устройствах»):
   `tools/chatgpt-login.sh push`. Следующий разговор пойдёт с новой сессией.
+- **Движок на ключе не отвечает**: на странице, вкладка «Ключи», кнопка «Проверить».
+  Проверка ходит только в бесплатные эндпоинты.
 - **Слово не слышит или ложные срабатывания**: не опускайте `wake_threshold` сильно ниже
   0.5, колонка начнёт просыпаться от телевизора. Модель, обученная на вашем голосе,
   работает намного лучше: [tools/wake/](../tools/wake/).

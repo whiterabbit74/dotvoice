@@ -11,7 +11,8 @@ WHAT=${1:-dotvoice}
 case "$WHAT" in dotvoice|all) ;; *) echo "использование: $0 [all]" >&2; exit 2 ;; esac
 docker build -q -t "$IMG" "$ROOT/tools/builder" >/dev/null
 SRC=$(mktemp -d "${TMPDIR:-/tmp}/dotvoice-src.XXXXXX")
-trap 'rm -rf "$SRC"' EXIT
+# На Linux файлы в $SRC создаёт root из контейнера: удаляем их тем же контейнером.
+trap 'docker run --rm -v "$SRC":/s "$IMG" find /s -mindepth 1 -delete 2>/dev/null; rm -rf "$SRC"' EXIT
 git -C "$ROOT" archive HEAD | tar -x -C "$SRC"
 GIT=$(git -C "$ROOT" rev-parse --short=7 HEAD)
 run() {

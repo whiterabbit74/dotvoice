@@ -1,15 +1,22 @@
-# dotvoice on an Echo Dot 2: ChatGPT Voice by default.
-# tools/provision.sh init copies this file to deploy/local/dotvoice.toml; edit that
-# copy, then upload it with tools/push-echo-config.sh (or tools/provision.sh install).
-# Every setting with comments: deploy/dotvoice.example.toml. Other engines: deploy/profiles/.
-# Keys never go here, only the names of variables in dotvoice.env.
+# dotvoice on an Echo Dot 2.
+# tools/provision.sh init [ENGINE] copies this file to deploy/local/dotvoice.toml;
+# edit that copy, then upload it with tools/push-echo-config.sh (or provision.sh install).
+# Every setting with comments: deploy/dotvoice.example.toml. Keys never go here, only
+# the names of variables in dotvoice.env.
 # Check without the speaker: dotvoice check-config --config deploy/local/dotvoice.toml
 
-# chatgpt      ChatGPT Voice with your ChatGPT account (tools/chatgpt-login.sh)
-# chatgpt_dot  a ChatGPT Dot (set [chatgpt] dot_id below)
-# These two only talk: no timers, radio or volume by voice (use the button and
-# the page for those). Engines with voice commands need API keys: gemini_live,
-# openai_realtime, pipeline (see docs/ENGINES.md).
+# How the speaker talks. No need to decide now: the speaker's page (Engines tab)
+# switches it after install, takes the keys (Keys tab) and adds a fallback engine.
+#   chatgpt          ChatGPT Voice with your ChatGPT account (tools/chatgpt-login.sh).
+#                    Conversation only: no timers, radio or volume by voice.
+#   chatgpt_dot      one of your ChatGPT Dots (set [chatgpt] dot_id). Conversation only.
+#   gemini_live      Gemini Live API, GEMINI_API_KEY from Google AI Studio (free tier).
+#   openai_realtime  OpenAI Realtime API, OPENAI_API_KEY.
+#   pipeline         speech-to-text -> LLM -> text-to-speech. OpenAI by default
+#                    (OPENAI_API_KEY); Claude, ElevenLabs, OpenRouter, local servers:
+#                    deploy/profiles/pipeline-*.toml.
+# The last three also do things by voice: timers, alarms, volume, radio, podcasts,
+# sleep sounds, weather, web search, memory, finding your phone.
 engine = "chatgpt"
 
 # BCP-47 language of the conversation, e.g. "en-US", "ru-RU", "de-DE".
@@ -69,6 +76,19 @@ timezone_offset_min = 480
 # For engine = "chatgpt_dot": the part of the Dot page address after /dots/.
 # Keep it private.
 # dot_id = "ACCOUNT~DOT"
+
+[gemini_live]
+# "auto": the newest Live model your key has. Voices: Kore, Puck, Charon, Aoede...
+model = "auto"
+# voice = "Kore"
+
+[openai_realtime]
+voice = "marin"
+
+# The action button can start another engine than the wake word, e.g. talk to
+# ChatGPT after "Hey Jarvis" and get Gemini, with voice commands, from the button.
+# [routes]
+# button = "gemini_live"
 
 # Spoken notices ("the assistant is unavailable", timers) need [pipeline.tts] keys;
 # tones work without keys.

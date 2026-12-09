@@ -2,8 +2,9 @@
 
 [Русская версия](INSTALL.ru.md)
 
-From a boxed Echo Dot to talking with ChatGPT. Plan an evening; the unlock step is the
-risky one. Commands run on your computer from the repository folder.
+From a boxed Echo Dot to talking with your assistant: ChatGPT Voice, Gemini Live,
+OpenAI Realtime or your own speech-to-text, LLM and text-to-speech chain. Plan an
+evening; the unlock step is the risky one. Commands run on your computer from the repository folder.
 
 ## 0. Check the speaker
 
@@ -19,8 +20,9 @@ risky one. Commands run on your computer from the repository folder.
 - Python 3, [uv](https://docs.astral.sh/uv/), adb and fastboot.
   Mac: `brew install uv android-platform-tools`.
 - Chrome or Edge (the EchoMuse setup uses WebUSB).
-- The [Codex CLI](https://github.com/openai/codex): `npm i -g @openai/codex` or
-  `brew install codex`. It is used once, to sign the speaker in to ChatGPT.
+- For the ChatGPT engines only: the [Codex CLI](https://github.com/openai/codex),
+  `npm i -g @openai/codex` or `brew install codex`. It is used once, to sign the
+  speaker in to ChatGPT.
 - An SSH key: `ls ~/.ssh/id_ed25519.pub`, or make one with `ssh-keygen -t ed25519`.
 - This repository: `git clone https://github.com/whiterabbit74/dotvoice.git && cd dotvoice`.
 
@@ -56,8 +58,9 @@ Chrome open `http://<this computer's IP>:8768`:
    address and your router uses one name for 2.4 and 5 GHz, turn 5 GHz off for a
    while.
 4. When the ring pulses white, the Echo waits for approval: **Approve & Add to Fleet**.
-5. Config → Wake word → **On this Echo**, word **Hey Jarvis**. The models download to
-   the Echo; wait until the dashboard says so.
+5. Config → Wake word → **On this Echo**, word **Hey Jarvis**. The stock models (Hey
+   Jarvis, Alexa, Hey Mycroft, Hey Rhasspy) download to the Echo; wait until the
+   dashboard says so. Which one the speaker listens for, dotvoice sets in step 6.
 
 Keep the controller running until step 7.
 
@@ -87,24 +90,26 @@ Several ports: pass `--port /dev/cu.usbmodem…`. Safe to run again.
 **Reserve this IP in your router** (DHCP reservation for the Echo's MAC address), so
 it doesn't change. If the IP changes anyway, edit `deploy/local/echo.env`.
 
-## 6. Config, keys, ChatGPT session
+## 6. Config
 
 ```sh
 tools/provision.sh init
-tools/chatgpt-login.sh
 ```
 
 - `init` creates `deploy/local/dotvoice.toml` (ChatGPT Voice, Hey Jarvis) and
   `deploy/local/dotvoice.env` (mode 600) with a random token for the web page. git
   ignores `deploy/local/`.
-- Open `deploy/local/dotvoice.toml` and set `language`, `[assistant] timezone` and, in
-  `[chatgpt]`, `timezone` and `timezone_offset_min`.
-- `chatgpt-login.sh` opens a browser: sign in to the ChatGPT account the speaker should
-  use. The speaker gets its own session in `deploy/local/codex-auth.json`. Don't copy
-  your `~/.codex/auth.json` instead: the speaker and your Codex CLI would keep signing
-  each other out. dotvoice renews the session by itself.
-- For a ChatGPT Dot: `engine = "chatgpt_dot"` and `[chatgpt] dot_id` = the part of
-  the Dot's page address after `/dots/`.
+- Open `deploy/local/dotvoice.toml` and set `language` (for example `en-US`, `de-DE`,
+  `ru-RU`) and `[assistant] timezone`; for ChatGPT also `timezone` and
+  `timezone_offset_min` in `[chatgpt]`.
+- **Wake word**: `[edge] wake_model` is `hey_jarvis_v0.1`; `alexa_v0.1`,
+  `hey_mycroft_v0.1` and `hey_rhasspy_v0.1` are on the speaker too. The speaker
+  listens for one word at a time. A word trained on your own voice:
+  [tools/wake/](../tools/wake/), then `NAME.onnx` in `deploy/local/wake/` and
+  `wake_model = "NAME"`.
+- The engine and its key don't have to be decided now: you set them on the speaker's
+  page after install (step 8). If you already know, `tools/provision.sh init
+  gemini_live` and the key in `deploy/local/dotvoice.env` do the same from here.
 
 ## 7. Install
 
@@ -122,12 +127,36 @@ needs it.
 If `install` ends with "the firmware didn't connect": run `tools/provision.sh down`,
 unplug the Echo for 5 seconds, then `tools/provision.sh verify`.
 
-## 8. Try it
+## 8. Choose the engine
+
+```sh
+tools/provision.sh page
+```
+
+It prints the speaker's page link and the password of its Keys tab. Open the link on
+your phone or computer (same Wi-Fi); the browser remembers it.
+
+| Engine | What to do |
+|---|---|
+| ChatGPT Voice (the default) | `tools/chatgpt-login.sh push`: a browser opens, sign in to the ChatGPT account the speaker should use |
+| A ChatGPT Dot | the same, then in `deploy/local/dotvoice.toml` `engine = "chatgpt_dot"` and `[chatgpt] dot_id` = the part of the Dot's page address after `/dots/`; `tools/push-echo-config.sh` |
+| Gemini Live | page, Keys: `GEMINI_API_KEY` (https://aistudio.google.com/apikey); Engines: make Gemini Live the main one |
+| OpenAI Realtime | Keys: `OPENAI_API_KEY` (https://platform.openai.com/api-keys); Engines: OpenAI Realtime |
+| Your own chain | Keys: the keys of the providers you use; Engines: speech-to-text, model and voice |
+
+- Keys go straight to the speaker, work at once and are never shown again. The Check
+  button uses free endpoints only.
+- Engines also sets a fallback: if the main engine doesn't answer, the next one does.
+- `chatgpt-login.sh` gives the speaker its own session. Don't copy your
+  `~/.codex/auth.json` instead: the speaker and your Codex CLI would keep signing each
+  other out. dotvoice renews the session by itself.
+
+## 9. Try it
 
 | Do | Expect |
 |---|---|
 | Say "Hey Jarvis" | The ring lights up at once; start talking |
-| Ask something | ChatGPT answers within a few seconds |
+| Ask something | The assistant answers within a few seconds |
 | Say "Hey Jarvis" while it answers | It stops and listens |
 | Stay silent | The ring goes off after about 25 s |
 | Press the action button during a conversation | It hangs up |
@@ -140,6 +169,8 @@ unplug the Echo for 5 seconds, then `tools/provision.sh verify`.
 - Log: `tools/provision.sh logs`; state: `tools/provision.sh verify`.
 - **ChatGPT session ended** (password change, "log out of all devices"): run
   `tools/chatgpt-login.sh push`. The next conversation uses the new session.
+- **An API engine doesn't answer**: check the key on the page, Keys tab, button
+  Check. The check uses free endpoints only.
 - **Wake word misses or false wakes**: don't drop `wake_threshold` far below 0.5, the
   speaker will start waking up from the TV. A model trained on your voice works much
   better: [tools/wake/](../tools/wake/).

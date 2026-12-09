@@ -47,7 +47,10 @@ CC="$W/zcc" AR="$W/zar" RANLIB="$W/zranlib" ./configure --host=arm-linux-musleab
   --enable-static --disable-zlib \
   --disable-lastlog --disable-utmp --disable-utmpx --disable-wtmp --disable-wtmpx \
   --disable-pututline --disable-pututxline --disable-syslog
-make -j"$(nproc 2>/dev/null || sysctl -n hw.ncpu)" PROGRAMS="dropbear dropbearkey scp" MULTI=1 STATIC=1 strip
+# strip хоста на x86 (GitHub Actions) не знает ARM: берём strip для ARM из образа.
+STRIP=$(command -v arm-linux-gnueabihf-strip || command -v llvm-strip || echo strip)
+make -j"$(nproc 2>/dev/null || sysctl -n hw.ncpu)" PROGRAMS="dropbear dropbearkey scp" MULTI=1 STATIC=1 \
+  STRIP="$STRIP" strip
 
 mkdir -p "$ROOT/bin"
 cp dropbearmulti "$ROOT/bin/dropbear-armv7"
