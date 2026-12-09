@@ -1,0 +1,2 @@
+# Всё через OpenAI: gpt-4o-mini-transcribe -> gpt-5-mini -> gpt-4o-mini-tts.
+engine = "pipeline"

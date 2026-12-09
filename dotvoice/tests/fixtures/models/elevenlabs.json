@@ -1,0 +1,5 @@
+[
+  {"model_id": "eleven_flash_v2_5", "name": "Flash v2.5", "description": "Low latency", "can_do_text_to_speech": true, "requires_alpha_access": false, "languages": [{"language_id": "en"}, {"language_id": "ru"}]},
+  {"model_id": "eleven_en_only", "name": "EN Only", "description": "English only", "can_do_text_to_speech": true, "requires_alpha_access": false, "languages": [{"language_id": "en"}]},
+  {"model_id": "eleven_alpha_x", "name": "Alpha X", "description": "Alpha", "can_do_text_to_speech": true, "requires_alpha_access": true, "languages": [{"language_id": "ru"}]}
+]

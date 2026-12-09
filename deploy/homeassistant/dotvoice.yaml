@@ -1,0 +1,90 @@
+# Home Assistant package: управление dotvoice без терминала.
+# 1. configuration.yaml:  homeassistant: { packages: !include_dir_named packages }
+# 2. Положить файл в config/packages/dotvoice.yaml, заменить 192.168.1.20 на адрес сервера.
+# 3. secrets.yaml:  dotvoice_auth: "Bearer <DOTVOICE_CONTROL_TOKEN>"
+# 4. Перезапустить HA. Появятся: switch.dotvoice_assistant, input_select.dotvoice_engine,
+#    sensor.dotvoice_spend_today, кнопки таймеров в rest_command.
+
+rest:
+  - resource: http://192.168.1.20:7701/api/status
+    headers:
+      Authorization: !secret dotvoice_auth
+    scan_interval: 30
+    sensor:
+      - name: dotvoice engine
+        value_template: "{{ value_json.engine.engine }}"
+      - name: dotvoice spend today
+        value_template: "{{ value_json.spend.day_usd | round(3) }}"
+        unit_of_measurement: USD
+      - name: dotvoice spend month
+        value_template: "{{ value_json.spend.month_usd | round(2) }}"
+        unit_of_measurement: USD
+      - name: dotvoice engines down
+        value_template: "{{ value_json.down | join(', ') if value_json.down else 'нет' }}"
+
+switch:
+  - platform: rest
+    name: dotvoice assistant
+    resource: http://192.168.1.20:7701/api/mode
+    method: post
+    headers:
+      Authorization: !secret dotvoice_auth
+      Content-Type: application/json
+    body_on: '{"mode": "on"}'
+    body_off: '{"mode": "off"}'
+    is_on_template: "{{ value_json.mode == 'on' }}"
+
+rest_command:
+  dotvoice_engine:
+    url: http://192.168.1.20:7701/api/engine
+    method: post
+    headers:
+      Authorization: !secret dotvoice_auth
+    content_type: application/json
+    # tojson: кавычка или \ в значении не ломает JSON и не добавляет полей.
+    payload: '{{ {"engine": engine} | tojson }}'
+  dotvoice_timer:
+    url: http://192.168.1.20:7701/api/timers
+    method: post
+    headers:
+      Authorization: !secret dotvoice_auth
+    content_type: application/json
+    payload: '{{ {"seconds": seconds | int, "label": label | default("")} | tojson }}'
+  dotvoice_volume:
+    url: http://192.168.1.20:7701/api/volume
+    method: post
+    headers:
+      Authorization: !secret dotvoice_auth
+    content_type: application/json
+    payload: '{"level": {{ level | int }}}'
+
+input_select:
+  dotvoice_engine:
+    name: Движок колонки
+    options: [auto, chatgpt, chatgpt_dot, openai_realtime, pipeline, gemini_live, mock]
+    initial: auto
+
+automation:
+  - alias: dotvoice — выбрать движок
+    id: dotvoice_engine_select
+    triggers:
+      - trigger: state
+        entity_id: input_select.dotvoice_engine
+    actions:
+      - action: rest_command.dotvoice_engine
+        data:
+          engine: "{{ states('input_select.dotvoice_engine') }}"
+
+# Музыка (Apple Music через Music Assistant) — пример скрипта для дашборда.
+script:
+  dotvoice_play_music:
+    alias: Включить музыку на Echo
+    fields:
+      query:
+        description: Исполнитель, песня, альбом или плейлист
+    sequence:
+      - action: music_assistant.play_media
+        target:
+          entity_id: media_player.echo_kitchen
+        data:
+          media_id: "{{ query }}"

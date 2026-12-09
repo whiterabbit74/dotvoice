@@ -1,0 +1,97 @@
+# dotvoice on an Echo Dot 2: ChatGPT Voice by default.
+# tools/provision.sh init copies this file to deploy/local/dotvoice.toml; edit that
+# copy, then upload it with tools/push-echo-config.sh (or tools/provision.sh install).
+# Every setting with comments: deploy/dotvoice.example.toml. Other engines: deploy/profiles/.
+# Keys never go here, only the names of variables in dotvoice.env.
+# Check without the speaker: dotvoice check-config --config deploy/local/dotvoice.toml
+
+# chatgpt      ChatGPT Voice with your ChatGPT account (tools/chatgpt-login.sh)
+# chatgpt_dot  a ChatGPT Dot (set [chatgpt] dot_id below)
+# These two only talk: no timers, radio or volume by voice (use the button and
+# the page for those). Engines with voice commands need API keys: gemini_live,
+# openai_realtime, pipeline (see docs/ENGINES.md).
+engine = "chatgpt"
+
+# BCP-47 language of the conversation, e.g. "en-US", "ru-RU", "de-DE".
+language = "en-US"
+
+[edge]
+listen = "127.0.0.1:8767"
+# A model in /data/local/share/echomuse/oww on the Echo (EchoMuse downloads the
+# stock ones: hey_jarvis_v0.1, alexa_v0.1, hey_mycroft_v0.1, hey_rhasspy_v0.1).
+# Your own model: put NAME.onnx in deploy/local/wake/ and set wake_model = "NAME".
+wake_model = "hey_jarvis_v0.1"
+wake_threshold = 0.5
+# Hang up after this much silence, and after this long in any case.
+idle_s = 25
+max_call_s = 900
+
+# Firmware settings for the Echo Dot 2 microphones and speaker (EchoMuse 2.20+).
+[edge.device_config]
+owwMinFrames = 2
+aecEnabled = true
+aecDelayMs = 0
+aecTailMs = 300
+aecRefSource = "auto"
+adcDigitalGain = 88
+adcMicpga = 40
+micGainDb = 24
+startupVolume = 70
+vadThreshold = 0.0005
+vadSpeechMs = 32
+vadSilenceMs = 1500
+bargeInEnabled = true
+# Wake word threshold while the speaker talks or plays: higher, so its own
+# voice and music don't wake it.
+bargeInThreshold = 0.8
+duckDb = -18.0
+responseLevel = "medium"
+beamformingEnabled = true
+agcEnabled = true
+wakeSound = true
+wakeSoundLevel = "medium"
+bassGuardEnabled = true
+limiterEnabled = true
+
+[assistant]
+state_dir = "/data/dotvoice"
+# IANA time zone, e.g. "Europe/Berlin". Empty: the Echo's own.
+# timezone = "America/New_York"
+
+[chatgpt]
+auth_kind = "codex"
+auth_file = "/data/local/etc/dotvoice/codex-auth.json"
+voice = "cove"
+# Your time zone for ChatGPT, and its offset in minutes as JavaScript gives it
+# (UTC minus local: New York 300, Berlin -60).
+timezone = "America/Los_Angeles"
+timezone_offset_min = 480
+# For engine = "chatgpt_dot": the part of the Dot page address after /dots/.
+# Keep it private.
+# dot_id = "ACCOUNT~DOT"
+
+# Spoken notices ("the assistant is unavailable", timers) need [pipeline.tts] keys;
+# tones work without keys.
+[notices]
+voice = "tones"
+
+# Page and API on http://ECHO:7701 (token: DOTVOICE_CONTROL_TOKEN in dotvoice.env).
+[control]
+enabled = true
+listen = "0.0.0.0:7701"
+token_env = "DOTVOICE_CONTROL_TOKEN"
+
+# Radio, sleep sounds and AirPlay, controlled from the page.
+[media]
+enabled = true
+
+[airplay]
+enabled = true
+pipe = "/data/local/tmp/dotvoice-airplay"
+command = "/data/local/bin/shairport-sync"
+name = "Echo"
+port = 5000
+
+# Ring light: missed calls and errors.
+[led]
+enabled = true

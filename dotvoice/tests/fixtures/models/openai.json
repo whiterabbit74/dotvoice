@@ -1,0 +1,12 @@
+{
+  "data": [
+    {"id": "gpt-5", "created": 1765000000},
+    {"id": "gpt-5-mini", "created": 1765000000},
+    {"id": "o4-mini", "created": 1760000000},
+    {"id": "gpt-4o-mini-transcribe", "created": 1740000000},
+    {"id": "whisper-1", "created": 1680000000},
+    {"id": "gpt-4o-mini-tts", "created": 1740000000},
+    {"id": "gpt-realtime-2.1", "created": 1764000000},
+    {"id": "text-embedding-3-small", "created": 1700000000}
+  ]
+}

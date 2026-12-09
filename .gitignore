@@ -1,0 +1,30 @@
+.DS_Store
+target/
+.env
+*.env
+!.env.example
+!*.env.example
+dotvoice.toml
+# Your own speaker: address, config, keys, ChatGPT session (tools/lib.sh)
+deploy/local/
+dotvoice/data/
+__pycache__/
+
+# Рабочая папка контроллера EchoMuse (.env, TLS-ключ, база, прошивки)
+echomuse-provision/
+
+# Секреты и ключи: временные файлы tools/spotify-login.py и любые ключи/сертификаты
+*.env.tmp.*
+*.pem
+*.key
+*.p12
+
+# The default speaker config (ChatGPT Voice), copied by tools/provision.sh init
+!deploy/dotvoice.toml
+
+# Built programs: tools/fetch-release.sh (GitHub Releases) or tools/build-release.sh
+bin/
+# Wake word models trained on your own voice
+tools/wake/*.onnx
+# Design drafts and downloaded station logos (the panel's logos are in dotvoice/web/logos)
+design/

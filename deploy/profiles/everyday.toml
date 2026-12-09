@@ -1,0 +1,45 @@
+# Повседневный набор: ChatGPT по подписке на слово, кнопка — дешёвый конвейер
+# с таймерами; если ChatGPT не поднялся — OpenAI Realtime, потом конвейер.
+# Лимит трат, оповещения на телефон, управление из HA и iPhone, музыка.
+# В .env: OPENAI_API_KEY, HA_TOKEN, NTFY_TOPIC, DOTVOICE_CONTROL_TOKEN.
+engine = "chatgpt"
+language = "ru-RU"
+fallback = ["openai_realtime", "pipeline"]
+[routes]
+button = "pipeline"
+[chatgpt]
+auth_kind = "codex"                  # tools/chatgpt-login.sh
+auth_file = "/data/local/etc/dotvoice/codex-auth.json"
+[assistant]
+state_dir = "/data/dotvoice"
+timezone = "America/Los_Angeles"
+[pipeline.stt]
+provider = "openai"
+model = "gpt-4o-mini-transcribe"
+api_key_env = "OPENAI_API_KEY"
+[pipeline.llm]
+model = "gpt-5-mini"
+api_key_env = "OPENAI_API_KEY"
+[pipeline.tts]
+provider = "openai"
+model = "gpt-4o-mini-tts"
+voice = "marin"
+api_key_env = "OPENAI_API_KEY"
+[openai_realtime]
+api_key_env = "OPENAI_API_KEY"
+[budget]
+enabled = true
+daily_usd = 1.0
+monthly_usd = 15.0
+[notify]
+provider = "ntfy"
+[control]
+enabled = true
+mode_file = "/data/dotvoice.mode"
+[home_assistant]
+enabled = true
+url = "http://homeassistant.local:8123"
+token_env = "HA_TOKEN"
+[music]
+enabled = true
+default_player = "media_player.echo_kitchen"

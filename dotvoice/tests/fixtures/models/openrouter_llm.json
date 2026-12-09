@@ -1,0 +1,6 @@
+{
+  "data": [
+    {"id": "anthropic/claude-haiku-4.5", "name": "Anthropic: Claude Haiku 4.5", "description": "Fast model", "created": 1765000000, "architecture": {"output_modalities": ["text"]}},
+    {"id": "flux/image-only", "name": "Flux Image", "description": "Image gen", "created": 1760000000, "architecture": {"output_modalities": ["image"]}}
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "voices": [
+    {
+      "id": "Kore",
+      "display_name": "Kore",
+      "type": "PREBUILT"
+    },
+    {
+      "id": "voice_custom_1",
+      "display_name": "Алиса",
+      "type": "PROMPTED",
+      "prompted": {
+        "language_code": "ru-RU",
+        "gender": "female"
+      }
+    }
+  ],
+  "next_page_token": ""
+}

@@ -1,0 +1,6 @@
+# ChatGPT Dot по подписке, как в agent-bridge.
+engine = "chatgpt_dot"
+[chatgpt]
+auth_kind = "codex"                  # tools/chatgpt-login.sh
+auth_file = "/data/local/etc/dotvoice/codex-auth.json"
+dot_id = "ACCOUNT~DOT"     # часть адреса страницы Dot после /dots/

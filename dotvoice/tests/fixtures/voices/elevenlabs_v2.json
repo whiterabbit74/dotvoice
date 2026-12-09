@@ -1,0 +1,18 @@
+{
+  "voices": [
+    {
+      "voice_id": "EXAVITQu4vr4xnSDxMaL",
+      "name": "Sarah",
+      "category": "premade",
+      "preview_url": "https://storage.googleapis.com/eleven-public-prod/premade/voices/EXAVITQu4vr4xnSDxMaL/sample.mp3",
+      "labels": {
+        "gender": "female",
+        "accent": "american",
+        "age": "young",
+        "use_case": "conversational"
+      }
+    }
+  ],
+  "has_more": false,
+  "next_page_token": null
+}

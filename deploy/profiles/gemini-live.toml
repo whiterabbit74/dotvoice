@@ -1,0 +1,16 @@
+# Gemini Live API по ключу AI Studio (GEMINI_API_KEY в .env).
+# Таймеры, громкость, память — инструментами внутри разговора.
+engine = "gemini_live"
+language = "auto"
+[assistant]
+state_dir = "/data/dotvoice"
+[gemini_live]
+# auto = самая новая Live-модель ключа (сейчас gemini-4-live), без списка —
+# fallback_model. Варианты: "gemini-4-live", "gemini-3.8-live".
+model = "auto"
+fallback_model = "gemini-3.8-live"
+# thinking_level = "low"         # low | medium | high; 3.8 Live не принимает
+# voice = "Kore"                 # готовый голос или id из каталога (вкладка «Голос и модели»)
+api_key_env = "GEMINI_API_KEY"
+instructions = "Ты голосовой ассистент в умной колонке. Отвечай коротко и разговорно."
+home_assistant_tool = false

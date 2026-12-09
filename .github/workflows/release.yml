@@ -1,0 +1,39 @@
+name: release
+
+# Push a tag v<version from dotvoice/Cargo.toml>: the Echo programs are built in
+# tools/builder (pinned toolchain) and attached to a GitHub release with checksums.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tag matches the crate version
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"$/\1/p' dotvoice/Cargo.toml | head -n 1)
+          [ "$GITHUB_REF_NAME" = "v$v" ] || { echo "tag $GITHUB_REF_NAME, crate $v"; exit 1; }
+      - name: Build dotvoice, dropbear, shairport-sync (armv7 musl)
+        run: sh tools/build-release.sh all
+      - name: Check the binaries
+        run: |
+          cd bin
+          for f in dotvoice-armv7 dropbear-armv7 shairport-sync-armv7; do
+            sha256sum -c "$f.sha256"
+            file "$f" | grep -q 'ELF 32-bit LSB executable, ARM' || { file "$f"; exit 1; }
+          done
+          sha256sum dotvoice-armv7 dropbear-armv7 shairport-sync-armv7 > SHA256SUMS
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes \
+            bin/dotvoice-armv7 bin/dotvoice-armv7.sha256 \
+            bin/dropbear-armv7 bin/dropbear-armv7.sha256 \
+            bin/shairport-sync-armv7 bin/shairport-sync-armv7.sha256 \
+            bin/SHA256SUMS

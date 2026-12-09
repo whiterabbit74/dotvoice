@@ -1,0 +1,422 @@
+# dotvoice.toml — шаблон со всеми настройками. Скопируй в dotvoice.toml и правь.
+# Ключи API сюда НЕ пишутся: здесь только имена переменных окружения (*_env),
+# сами ключи лежат в /data/local/etc/dotvoice.env на Echo. Конфиг по умолчанию —
+# deploy/dotvoice.toml (ChatGPT Voice); свой конфиг колонки — deploy/local/dotvoice.toml.
+# Готовые короткие профили: deploy/profiles/*.toml.
+#
+# Проверка без запуска:  dotvoice check-config --config dotvoice.toml
+
+# Движок по умолчанию для всех звонков:
+#   mock            — эхо без сети, проверка звука;
+#   chatgpt         — ChatGPT Voice по подписке (веб-сессия);
+#   chatgpt_dot     — ChatGPT Dot по подписке, как в agent-bridge;
+#   openai_realtime — OpenAI Realtime API по ключу (платно);
+#   pipeline        — STT -> LLM -> TTS, провайдеры на выбор (ниже);
+#   gemini_live     — Gemini Live API по ключу AI Studio.
+engine = "pipeline"
+
+# Язык, BCP-47 (ru-RU), или "auto": распознавание без языка, ответ на языке
+# вопроса (ru/en из [assistant] languages).
+language = "ru-RU"
+
+# Основную и запасную связку удобнее выбирать на странице, вкладка
+# «Голос и модели»: она пишет state_dir/bundles.json и заменяет engine и fallback.
+# Запасные движки по порядку. Основной не поднялся (сессия истекла, 403,
+# таймаут) — звонок уходит в следующий, колонка коротко говорит об этом.
+# fallback = ["openai_realtime", "pipeline"]
+# Упавший движок не пробовать первым столько секунд.
+fallback_cooldown_s = 300
+
+# Какой движок на какой ход. Порядок выбора: ручной выбор (голосом, HA,
+# iPhone) > device > wake > button > engine.
+[routes]
+# button = "pipeline"                      # кнопка Action
+# wake = { hey_jarvis = "chatgpt", alexa = "gemini_live" }   # имя модели owwModel без _v0.1
+# device = { "echo-kitchen" = "pipeline" } # device_id колонки
+
+# ---------------------------------------------------------------- chatgpt / chatgpt_dot
+[chatgpt]
+# codex: сессия от `codex login` (tools/chatgpt-login.sh), обновляется сама;
+# web: файл веб-сессии chatgpt.com (accessToken), обновляется по cookie.
+auth_kind = "codex"                                  # codex | web
+auth_file = "/data/local/etc/dotvoice/codex-auth.json"  # права 600
+mode = "wingman"                            # wingman | standard | advanced (только engine=chatgpt)
+voice = "cove"
+timezone = "America/Los_Angeles"
+timezone_offset_min = 480
+precheck = false
+resolve_model = false
+stun = "stun:stun.l.google.com:19302"
+# Только для engine = "chatgpt_dot": часть адреса страницы Dot после /dots/,
+# вида "<account_id>~<dot_id>". Не публиковать.
+# dot_id = "acct-XXXX~dot-YYYY"
+
+# ---------------------------------------------------------------- openai_realtime
+[openai_realtime]
+url = "wss://api.openai.com/v1/realtime"
+model = "gpt-realtime-2.1"
+voice = "marin"          # alloy ash ballad coral echo sage shimmer verse marin cedar
+instructions = "Ты голосовой ассистент в умной колонке. Отвечай коротко, по-русски."
+api_key_env = "OPENAI_API_KEY"
+vad = "semantic_vad"     # semantic_vad | server_vad
+home_assistant_tool = true
+web_search = true        # своего поиска у Realtime API нет: инструмент из [web_search]
+
+# ---------------------------------------------------------------- pipeline
+[pipeline]
+vad_rms = 0.02           # порог речи 0..1
+silence_ms = 700         # тишина = конец фразы
+min_speech_ms = 250
+max_utterance_s = 20
+barge_in = false         # перебивать ответ голосом (нужен AEC)
+
+[pipeline.stt]
+# openai     — /audio/transcriptions, multipart. Подходит любому OpenAI-совместимому
+#              серверу (локальный faster-whisper-server, Groq): задай base_url.
+# elevenlabs — /v1/speech-to-text, модели scribe_v2 (scribe_v1).
+# openrouter — /audio/transcriptions JSON base64; модели openai/whisper-1,
+#              openai/gpt-4o-transcribe, elevenlabs/scribe-v2, microsoft/mai-transcribe-2.
+provider = "openai"
+# base_url = "http://192.168.1.10:8000/v1"
+model = "gpt-4o-mini-transcribe"    # gpt-4o-transcribe | whisper-1
+api_key_env = "OPENAI_API_KEY"
+# Подсказка распознавателю (openai, openrouter). По умолчанию выключена:
+# её токены оплачиваются при каждой фразе. Свои слова — имена, исполнители.
+# prompt = "Голосовая команда умной колонке. Исполнители: Карандаш, Земфира."
+
+[pipeline.llm]
+# provider = "openai"    — любой OpenAI-совместимый /chat/completions: OpenAI,
+#   OpenRouter (https://openrouter.ai/api/v1, модель "vendor/model"),
+#   Ollama (http://host:11434/v1), LM Studio, vLLM.
+# provider = "anthropic" — Claude, Messages API; по умолчанию claude-haiku-5-5,
+#   ключ ANTHROPIC_API_KEY. Пример: deploy/profiles/pipeline-claude.toml.
+provider = "openai"
+base_url = "https://api.openai.com/v1"
+model = "gpt-5-mini"                # проверь доступную модель в своём аккаунте
+api_key_env = "OPENAI_API_KEY"
+# temperature = 0.7     # только openai; Claude новых моделей отвечает 400
+max_tokens = 400         # Claude: сюда входит и размышление, ставь 2000
+# effort = "low"         # только Claude: low | medium | high
+system_prompt = """
+Ты голосовой ассистент в умной колонке. Тебя слушают, а не читают.
+
+Как отвечать:
+- Коротко: обычно одна-две фразы. Подробнее — только если попросили.
+- Разговорно и по-русски, без списков, разметки, ссылок и эмодзи.
+- Числа, время, даты, единицы и сокращения пиши так, как их произносят: «двадцать три градуса», «в семь тридцать», «сто километров в час».
+- После команды (музыка, таймер, громкость, свет) — короткое подтверждение, без пересказа того, что сделал.
+- Нужен свежий факт (погода, новости, курсы, расписания, счёт матча) — ищи, не выдумывай. Не знаешь и не нашёл — так и скажи.
+- Вопрос неясен — коротко переспроси.
+
+Характер: дружелюбный и спокойный, с лёгким юмором, без заискивания и без лишних извинений.
+"""
+history_messages = 20
+asr_note = true          # сказать модели, что текст из распознавания и в нём бывают ошибки
+home_assistant_tool = true
+# Поиск в интернете. Claude: серверный web_search (search_max_uses за ответ).
+# OpenRouter: openrouter:web_search (search_engine auto|native|exa|parallel|
+# perplexity, search_max_results). Остальные: свой инструмент из [web_search].
+web_search = true
+search_max_uses = 3
+search_engine = "auto"
+search_max_results = 3
+
+[pipeline.tts]
+# openai     — /audio/speech pcm 24 кГц; модели gpt-4o-mini-tts, tts-1, tts-1-hd.
+# elevenlabs — /v1/text-to-speech/{voice_id}/stream?output_format=pcm_{sample_rate};
+#              voice = ID голоса из библиотеки ElevenLabs. Модели: eleven_v4_turbo
+#              (живой разговор, ~100 мс), eleven_v4 (лучше, медленнее),
+#              eleven_flash_v2_5 (дешевле, без тегов).
+# openrouter — /audio/speech pcm (частота = sample_rate, зависит от модели) или wav
+#              (format = "wav", только Gemini TTS). Список моделей и голосов:
+#              GET https://openrouter.ai/api/v1/audio/speech/models
+provider = "openai"
+# base_url = "http://192.168.1.10:8880/v1"   # локальный OpenAI-совместимый TTS
+model = "gpt-4o-mini-tts"
+voice = "marin"
+api_key_env = "OPENAI_API_KEY"
+sample_rate = 24000      # openai: 24000; elevenlabs: 8000..48000 (лучше 24000)
+# speed = 1.0
+# instructions = "Говори спокойно и дружелюбно."   # gpt-4o-mini-tts, часть моделей OpenRouter
+# format = "pcm"         # openai и openrouter: pcm | wav (Kokoro-FastAPI — wav)
+# Теги интонации [chuckles], [sighs]... ElevenLabs eleven_v3/eleven_v4*
+# понимают их сами (audio_tags пусто = по модели), у остальных TTS теги
+# вырезаются до синтеза. Модели подсказываем: эмоции везде, где уместно,
+# сила естественная и средняя, без перебора.
+# audio_tags = true
+# expressiveness = "medium"   # medium (по умолчанию) | low: примеры тегов и stability
+# allowed_tags = ["warmly", "curious", "chuckles", "sighs"]   # пусто = любые
+# max_tags_per_reply = 2   # пусто = без лимита
+# ElevenLabs voice_settings (0..1): stability выше = ровнее (по умолчанию с
+# тегами 0.5 при medium, как пресет Natural; 0.65 при low), similarity — близость к образцу голоса,
+# style — только у старых моделей (у v4 нет).
+# stability = 0.5
+# similarity = 0.75
+# style = 0.0   # не выкручивать на максимум
+# Свой голос под язык (для language = "auto"):
+# voices = { en = "marin", ru = "marin" }
+#
+# piper   — локальный Piper (python3 -m piper.http_server -m ru_RU-irina-medium),
+#           base_url = "http://192.168.1.10:5000", voice = имя модели, WAV.
+# command — любая программа: текст в stdin, сырой PCM s16le mono в stdout
+#           с частотой sample_rate. {voice} в аргументах заменяется на голос.
+# command = ["piper", "--model", "/voices/{voice}.onnx", "--output-raw"]
+
+# ---------------------------------------------------------------- home_assistant
+# Даёт движкам openai_realtime и pipeline инструмент home_assistant:
+# модель передаёт команду в Conversation API Home Assistant.
+# Встроенная интеграция EchoMuse с HA при этом не трогается: см. DOTVOICE_HA_TRIGGERS.
+[home_assistant]
+enabled = false
+url = "http://homeassistant.local:8123"
+token_env = "HA_TOKEN"   # long-lived access token
+# agent_id = "conversation.home_assistant"
+# language = "ru"        # язык для HA; пусто = как у ассистента
+
+# ---------------------------------------------------------------- edge
+# Режим «только на колонке»: dotvoice edge изображает контроллер EchoMuse на Echo.
+# См. docs/ON-DEVICE.md. Для режима через сервер секция не нужна.
+[edge]
+listen = "127.0.0.1:8767"
+wake_model = "hey_jarvis_v0.1"   # модель уже должна лежать на Echo
+# wake_threshold = 0.5
+# Порог не снижаем сильно, чтобы чинить пропуски: он защищает от ложных
+# срабатываний. Плохо узнаётся слово — чиним модель (docs/ON-DEVICE.md,
+# «Слово пробуждения»), порог двигаем только с проверенным запасом.
+idle_s = 25
+max_call_s = 900
+lead_periods = 4
+jitter_ms = 80
+
+# Ключи config, которые edge отправит Echo как есть (camelCase, как у EchoMuse).
+# Скопируй из полного контроллера, чтобы AEC и громкость были те же.
+[edge.device_config]
+aecEnabled = true
+# Сколько кадров по 80 мс подряд должны пройти порог слова (1–4). Только
+# прошивка v2.19.0-dot2.1 и новее (docs/ON-DEVICE.md, «Своя сборка EchoMuse»).
+# owwMinFrames = 2
+
+# ---------------------------------------------------------------- gemini_live
+# Gemini Live API (ai.google.dev/gemini-api/docs/live). Ключ AI Studio.
+# Бесплатный уровень: лимиты на проект видны в AI Studio (Rate limits).
+[gemini_live]
+model = "auto"                     # самая новая Live-модель ключа (gemini-4-live); или gemini-4-live, gemini-3.8-live
+fallback_model = "gemini-3.8-live" # если список моделей не получен
+# api_base = "https://generativelanguage.googleapis.com/v1beta"   # список моделей и голосов
+# thinking_level = "low"           # low | medium | high; gemini-3.8-live не принимает (не отправляется)
+# async_tools = true               # инструменты не останавливают разговор; пусто = только *-extended-thinking
+# voice = "Kore"                   # готовый голос или id из GET /v1beta/voices; пусто = голос модели
+instructions = "Ты голосовой ассистент в умной колонке. Отвечай коротко и разговорно."
+api_key_env = "GEMINI_API_KEY"
+home_assistant_tool = true
+google_search = true               # поиск Google делает сам Gemini
+# Если Google поменяет формат setup — поля отсюда кладутся в setup как есть:
+# [gemini_live.setup_extra]
+# generationConfig = { temperature = 0.7 }
+
+# ---------------------------------------------------------------- assistant
+# Локальные функции: работают без облака в любом движке с инструментами
+# (pipeline, openai_realtime, gemini_live). В chatgpt/chatgpt_dot их нет:
+# повесь кнопку на pipeline через [routes].
+[assistant]
+state_dir = "/data/dotvoice"     # таймеры, память, траты, ручной выбор движка
+# timezone = "America/Los_Angeles"   # пусто = пояс системы
+local_commands = true            # «таймер на 5 минут», «громче», «запомни…» — без LLM
+tools = true                     # те же функции как инструменты для модели
+languages = ["ru", "en"]         # для language = "auto"
+memory_max_facts = 50            # «запомни/забудь»: старые вытесняются
+memory_max_chars = 2000
+missed_grace_s = 600             # таймер, пропущенный при перезапуске, звенит, если опоздал не больше
+follow_up_s = 8                  # после ответа слушать ещё N с без wake-слова (от конца речи); 0 = выкл
+follow_up_question_s = 12        # ответ кончился вопросом — слушать дольше (не короче follow_up_s)
+# follow_up = { chatgpt_dot = 0, pipeline = 6 }   # своё значение для движка
+
+# ---------------------------------------------------------------- budget
+# Лимит трат на платные API. Счёт примерный (по ценам ниже), сверяйте с
+# кабинетом провайдера. Превышен — платные движки пропускаются, колонка
+# говорит об этом (сама фраза — копейки на TTS; voice = "tones" в [notices] — бесплатно).
+[budget]
+enabled = false
+daily_usd = 1.0
+monthly_usd = 15.0
+[budget.prices]                  # USD; поправь под свои тарифы
+stt_per_min = 0.003
+llm_per_1k_input = 0.00025
+llm_per_1k_output = 0.002
+tts_per_1k_chars = 0.015
+realtime_per_min = 0.10
+gemini_live_per_min = 0.023      # платный уровень: звук 0.005 вход + 0.018 выход (docs/ENGINES.md); на бесплатном 0
+
+# ---------------------------------------------------------------- notices
+[notices]
+voice = "pipeline"               # pipeline = голосом через [pipeline.tts]; tones = два сигнала
+
+# ---------------------------------------------------------------- notify
+# Оповещения на телефон: сессия истекла, движок лежит, лимит трат.
+[notify]
+provider = "none"                # none | ntfy | pushover
+ntfy_server = "https://ntfy.sh"  # или свой сервер ntfy
+ntfy_topic_env = "NTFY_TOPIC"    # тема = пароль, длинная и случайная
+ntfy_token_env = "NTFY_TOKEN"    # необязательно
+pushover_token_env = "PUSHOVER_TOKEN"
+pushover_user_env = "PUSHOVER_USER"
+min_interval_s = 600             # одно и то же не чаще
+
+# ---------------------------------------------------------------- control
+# HTTP для Home Assistant и «Команд» iPhone. Только локальная сеть + токен.
+[control]
+enabled = false
+listen = "0.0.0.0:7701"
+token_env = "DOTVOICE_CONTROL_TOKEN"   # если не задан — генерируется сам и сохраняется в .env (600)
+# env_file = "/data/local/etc/dotvoice.env"
+mode_file = "/data/dotvoice.mode"      # ассистент вкл/выкл (on/off)
+
+# ---------------------------------------------------------------- music
+# Музыка голосом через Home Assistant + Music Assistant (Apple Music, Spotify,
+# радио, своя библиотека). Звук до Echo доводит EchoMuse (Sendspin-плеер в
+# Music Assistant, docs/MUSIC.md). Нужна секция [home_assistant].
+[music]
+enabled = false
+default_player = "media_player.echo_kitchen"   # плеер Music Assistant для колонки
+# players = { "echo-bedroom" = "media_player.echo_bedroom" }
+service = "music_assistant.play_media"         # или media_player.play_media
+
+# ---------------------------------------------------------------- media
+# Радио, подкасты и звуки для сна без Music Assistant. В edge звук декодирует
+# сам dotvoice (mp3, aac/ADTS, m4a с индексом в начале, ogg vorbis; HLS нет).
+# Через сервер ссылку играет плеер EchoMuse (em_player), docs/MEDIA.md.
+[media]
+enabled = true
+sleep_minutes = 60               # таймер выключения звуков по умолчанию
+sound_gain = 0.25                # громкость шума (0..1) до общей громкости колонки
+fade_s = 30                      # плавное затухание перед выключением
+builtin_radio = true             # встроенный список (Радио Рекорд и др., docs/MEDIA.md), правится на вкладке «Радио»
+radio_catalog = true             # нет станции в списке — поиск в каталоге radio-browser.info
+# radio_catalog_servers = ["https://de1.api.radio-browser.info", "https://de2.api.radio-browser.info"]
+# [[media.radio]]
+# name = "Радио Джаз"
+# url = "https://example.org/jazz.mp3"     # прямой поток или .pls/.m3u
+# aliases = ["джаз", "jazz"]
+# [[media.podcasts]]
+# name = "Мой подкаст"
+# url = "https://example.org/feed.xml"     # RSS; «включи подкаст …» = последний выпуск
+
+# ---------------------------------------------------------------- airplay
+# AirPlay 1 с iPhone/Mac (и Apple Music в нём). shairport-sync пишет PCM в fifo.
+# Бинарник shairport-sync для Echo: tools/build-airplay-arm.sh;
+# порты в dotvoice.env: DV_FW_TCP="7701 5000" DV_FW_UDP="6001:6011".
+[airplay]
+enabled = false
+pipe = "/data/local/tmp/dotvoice-airplay"
+# command = "/data/local/bin/shairport-sync"   # пусто = запущен отдельно
+name = "Echo"                    # имя в списке AirPlay
+port = 5000                      # RTSP; UDP 6001..6011
+idle_s = 3                       # тишина дольше = AirPlay закончился
+
+# ---------------------------------------------------------------- spotify
+# Spotify Connect на колонке + голосовое управление через Spotify Web API.
+# Приёмник пишет s16le 44.1 кГц стерео в fifo (как AirPlay). По умолчанию —
+# официальный Spotify Soloist (arm32) с нашей libpulse-прослойкой; также
+# поддерживается backend = "librespot" (для старых аккаунтов).
+# OAuth-ключи хранятся в dotvoice.env (права 600): SPOTIFY_CLIENT_ID,
+# SPOTIFY_CLIENT_SECRET, SPOTIFY_REFRESH_TOKEN (через tools/spotify-login.py).
+[spotify]
+enabled = false
+backend = "soloist"              # soloist | librespot
+pipe = "/data/local/tmp/dotvoice-spotify"
+# command = "/data/local/bin/soloist-run"   # пусто = приёмник запущен отдельно
+name = "Echo"                    # имя колонки в Spotify Connect и Web API devices
+data_dir = "/data/local/share/soloist"
+cache_dir = "/data/local/tmp/soloist-cache"
+cache_size_mb = 100
+ws_addr = "127.0.0.1:8780"
+zeroconf_port = 57621            # для librespot; у Soloist порт открывается в iptables сам
+idle_s = 3                       # тишина дольше = поток Spotify закончился
+client_id_env = "SPOTIFY_CLIENT_ID"
+client_secret_env = "SPOTIFY_CLIENT_SECRET"
+refresh_token_env = "SPOTIFY_REFRESH_TOKEN"
+
+# ---------------------------------------------------------------- night
+# Ночной режим по расписанию (пояс из [assistant] timezone).
+[night]
+enabled = false
+start = "23:00"
+end = "07:00"
+volume = 2                       # 0..10 в начале ночи
+# day_volume = 5                 # 0..10 утром; не задано = не трогать
+ignore_wake = false              # true = ночью колонка не отвечает на wake-слово
+quiet_notify = true              # ночью не слать оповещения на телефон
+follow_up_s = 0                  # продолжение разговора ночью
+alarm_volume = 7                 # будильник громче ночной громкости (0..10)
+
+# ---------------------------------------------------------------- led
+# Кольцо через led_anim EchoMuse. Показ только когда нет разговора и звонка.
+[journal]
+# Журнал разговоров на панели (вкладка «Журнал»): что колонка услышала,
+# что сделала и что ответила. Файлы в [assistant] state_dir:
+# journal.jsonl и journal-audio/<id>.wav.
+enabled = true
+max_entries = 300                # последние ходы
+keep_audio = 30                  # фраз со звуком (~32 КБ/с); 0 = не хранить звук
+text = true                      # false = без слов, только путь и тайминги
+
+[led]
+enabled = true
+missed = true                    # пропущенный будильник: янтарное мигание до кнопки/слова
+timer_running = false            # идёт таймер: тусклая вспышка раз в минуту
+night = true                     # начало ночи: фиолетовая вспышка
+errors = true                    # ошибка движка: красная вспышка
+
+# ---------------------------------------------------------------- weather
+# Погода Open-Meteo, без ключа. Без координат выключена.
+[weather]
+# latitude = 37.77
+# longitude = -122.42
+
+# ---------------------------------------------------------------- web_search
+# Свой инструмент web_search для моделей без встроенного поиска: OpenAI
+# Realtime и конвейер на OpenAI/локальной модели. Claude, OpenRouter и Gemini
+# Live ищут сами. Без ключа провайдера инструмент не даётся модели.
+[web_search]
+enabled = true
+provider = "openai"        # openai (Responses API, тот же OPENAI_API_KEY) | exa | brave
+# api_key_env = "EXA_API_KEY"     # пусто = OPENAI_API_KEY / EXA_API_KEY / BRAVE_API_KEY
+model = "gpt-5-mini"       # openai: модель, которая ищет и сжимает ответ
+max_results = 3            # brave
+
+# ---------------------------------------------------------------- mcp
+# Внешние MCP-серверы по Streamable HTTP (например, MegaMCP).
+# В режиме auto (по умолчанию) для MegaMCP живые capabilities разворачиваются в
+# плоские инструменты (megamcp_web_search, megamcp_news_search, megamcp_maps_*,
+# megamcp_web_fetch, megamcp_video_*), а для обычных MCP берутся tools/list.
+# [mcp]
+# enabled = true
+# timeout_s = 25
+# max_result_chars = 1800
+#
+# [[mcp.servers]]
+# name = "megamcp"
+# url = "https://mcp.rabbitmade.com/mcp"
+# token_env = "MEGAMCP_TOKEN"
+# mode = "auto"            # auto | megamcp | raw
+# # allow = ["web.search", "news.search", "maps.geocode", "maps.search_places", "web.fetch"]
+
+# ---------------------------------------------------------------- scenes
+# Сценарий = фраза -> цепочка. Шаги по порядку: volume, say, weather,
+# calendar (нужен [home_assistant]), ha, затем radio | podcast | sound.
+# [[scenes]]
+# name = "morning"
+# phrases = ["доброе утро", "good morning"]
+# volume = 4
+# say = "Доброе утро!"
+# weather = true
+# calendar = "calendar.personal"
+# radio = "джаз"
+#
+# [[scenes]]
+# name = "sleep"
+# phrases = ["спокойной ночи"]
+# volume = 2
+# ha = ["выключи свет в спальне"]   # фразы для Assist HA (conversation/process)
+# sound = "rain"
+# sound_minutes = 45

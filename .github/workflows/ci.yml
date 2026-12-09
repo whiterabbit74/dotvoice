@@ -1,0 +1,41 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake pkg-config libopus-dev
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            dotvoice/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('dotvoice/Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-
+      - name: Toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Tests
+        working-directory: dotvoice
+        run: cargo test --locked
+
+  scripts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Syntax
+        run: |
+          for f in tools/*.sh tools/tests/*.sh; do sh -n "$f"; done
+          python3 -m py_compile tools/bootstrap-ssh.py
+      - name: Script tests
+        run: for t in tools/tests/test_*.sh; do echo "== $t"; sh "$t"; done

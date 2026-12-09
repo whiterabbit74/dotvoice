@@ -1,0 +1,6 @@
+# ChatGPT Voice по подписке.
+engine = "chatgpt"
+[chatgpt]
+auth_kind = "codex"                  # tools/chatgpt-login.sh
+auth_file = "/data/local/etc/dotvoice/codex-auth.json"
+voice = "cove"

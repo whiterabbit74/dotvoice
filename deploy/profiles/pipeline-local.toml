@@ -1,0 +1,22 @@
+# Всё локально, без облака: OpenAI-совместимые серверы в домашней сети
+# (например faster-whisper-server, Ollama, Kokoro-FastAPI). Ключи не нужны,
+# но переменная должна быть задана: LOCAL_KEY=none.
+engine = "pipeline"
+[pipeline.stt]
+provider = "openai"
+base_url = "http://192.168.1.10:8000/v1"
+model = "Systran/faster-whisper-small"
+api_key_env = "LOCAL_KEY"
+[pipeline.llm]
+base_url = "http://192.168.1.10:11434/v1"
+model = "qwen3:8b"
+api_key_env = "LOCAL_KEY"
+home_assistant_tool = false
+[pipeline.tts]
+provider = "openai"
+base_url = "http://192.168.1.10:8880/v1"
+model = "kokoro"
+voice = "af_heart"
+api_key_env = "LOCAL_KEY"
+sample_rate = 24000
+format = "wav"          # Kokoro-FastAPI: wav надёжнее, частота берётся из файла

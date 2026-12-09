@@ -1,0 +1,17 @@
+# Всё через один ключ OpenRouter. Ключ: OPENROUTER_API_KEY.
+# Модели и голоса TTS меняются: список GET https://openrouter.ai/api/v1/audio/speech/models
+engine = "pipeline"
+[pipeline.stt]
+provider = "openrouter"
+model = "openai/gpt-4o-transcribe"
+api_key_env = "OPENROUTER_API_KEY"
+[pipeline.llm]
+base_url = "https://openrouter.ai/api/v1"
+model = "openai/gpt-5-mini"          # проверить в каталоге OpenRouter
+api_key_env = "OPENROUTER_API_KEY"
+[pipeline.tts]
+provider = "openrouter"
+model = "google/gemini-3.8-flash-lite-tts"
+voice = "Kore"
+api_key_env = "OPENROUTER_API_KEY"
+format = "wav"                        # Gemini TTS отдаёт wav 24 кГц; для других моделей pcm + sample_rate

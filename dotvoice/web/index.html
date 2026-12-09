@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f6f8">
+<script src="theme.js"></script>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Колонка">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Колонка</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<svg class="sprite" width="0" height="0" aria-hidden="true">
+  <defs>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+    <symbol id="i-bundle" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+    <symbol id="i-talk" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-11.5 7.2L4 20.5l1.3-4.3A8 8 0 1 1 20 12z"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 2 5.5L19.5 10.5 14 12.5 12 18l-2-5.5-5.5-2L10 8.5z"/><path d="M19 17v4M17 19h4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 13.5A8.5 8.5 0 1 1 10.5 3.5a6.5 6.5 0 0 0 10 10z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77"/></symbol>
+    <symbol id="i-coins" viewBox="0 0 24 24"><path d="M4 20V11M10 20V5M16 20v-6M22 20H2"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M3 20h18"/><path d="M5 16l4-5 4 3 6-8"/></symbol>
+    <symbol id="i-sys" viewBox="0 0 24 24"><path d="M5 21v-6M5 11V3M12 21v-9M12 8V3M19 21v-4M19 13V3M2 15h6M9 8h6M16 17h6"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M14.5 8.5l2 2"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-vol" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+    <symbol id="i-radio" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="m7 8 10-5"/><circle cx="15.5" cy="14" r="2.5"/><path d="M6.5 12.5h4M6.5 15.5h4"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 5v14l9-7zM18 5v14"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18 5v14l-9-7zM6 5v14"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></symbol>
+    <symbol id="i-alarm" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 2M4.5 4.5 2.5 6.5M19.5 4.5l2 2"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+<main>
+  <header>
+    <button id="navBtn" class="ib" type="button" aria-label="Разделы" aria-controls="tabs" aria-expanded="false"><svg class="i"><use href="#i-menu"/></svg></button>
+    <h1>Колонка</h1>
+    <span class="tb-st" title="связь с колонкой"><span id="conn" class="dot"></span><span id="tbConn">…</span></span>
+    <button class="tb-chip" id="tbNow" type="button" hidden></button>
+    <button class="tb-chip" id="tbBundle" type="button" hidden></button>
+    <span class="tb-sp"></span>
+    <button id="tbApply" class="tb-apply" type="button" hidden>Применить настройки</button>
+    <span class="tb-vol" id="tbVolBox" hidden><svg class="i"><use href="#i-vol"/></svg><input id="tbVol" type="range" min="0" max="10" step="0.1" value="5" aria-label="громкость"><b id="tbVolVal">–</b></span>
+    <button id="tbStop" class="tb-btn" type="button" title="Остановить всё" aria-label="Остановить всё" hidden><svg class="i"><use href="#i-stop"/></svg>Стоп</button>
+    <button id="themeBtn" class="ib tb-theme" type="button" title="Переключить тему">
+      <svg class="i ic-sun" aria-hidden="true"><use href="#i-sun"/></svg>
+      <svg class="i ic-moon" aria-hidden="true"><use href="#i-moon"/></svg>
+      <span class="visually-hidden lbl-to-light">Светлая тема</span>
+      <span class="visually-hidden lbl-to-dark">Тёмная тема</span>
+    </button>
+  </header>
+
+  <section id="login" class="card" hidden>
+    <h2>Вход</h2>
+    <p class="muted">Токен из переменной <code>DOTVOICE_CONTROL_TOKEN</code>. Хранится только в этом браузере.</p>
+    <form id="loginForm">
+      <input id="token" type="password" autocomplete="current-password" placeholder="Токен" required minlength="16">
+      <button type="submit">Войти</button>
+    </form>
+    <p id="loginErr" class="err" hidden></p>
+  </section>
+
+  <div id="navShade" class="shade" hidden></div>
+  <nav id="tabs" class="tabs" hidden aria-label="Разделы">
+    <button type="button" data-tab="main" class="on"><svg class="i"><use href="#i-home"/></svg>Главная</button>
+    <button type="button" data-tab="alarms"><svg class="i"><use href="#i-alarm"/></svg>Будильники</button>
+    <button type="button" data-tab="radio"><svg class="i"><use href="#i-radio"/></svg>Радио</button>
+    <button type="button" data-tab="music"><svg class="i"><use href="#i-music"/></svg>Музыка</button>
+    <span class="grp">Голос</span>
+    <button type="button" data-tab="voice"><svg class="i"><use href="#i-bundle"/></svg>Связки</button>
+    <button type="button" data-tab="talk"><svg class="i"><use href="#i-talk"/></svg>Разговор</button>
+    <button type="button" data-tab="recog"><svg class="i"><use href="#i-wave"/></svg>Распознавание</button>
+    <button type="button" data-tab="model"><svg class="i"><use href="#i-spark"/></svg>Модель</button>
+    <button type="button" data-tab="night"><svg class="i"><use href="#i-moon"/></svg>Ночной режим</button>
+    <span class="grp">Учёт</span>
+    <button type="button" data-tab="spend"><svg class="i"><use href="#i-coins"/></svg>Траты</button>
+    <button type="button" data-tab="journal"><svg class="i"><use href="#i-list"/></svg>Журнал</button>
+    <span class="grp">Колонка</span>
+    <button type="button" data-tab="res"><svg class="i"><use href="#i-gauge"/></svg>Ресурсы</button>
+    <button type="button" data-tab="system"><svg class="i"><use href="#i-sys"/></svg>Система</button>
+    <button type="button" data-tab="keys"><svg class="i"><use href="#i-key"/></svg>Ключи</button>
+    <span class="nav-sp"></span>
+    <button type="button" id="logout" class="nav-out"><svg class="i"><use href="#i-out"/></svg>Выйти</button>
+  </nav>
+
+  <div id="app" hidden>
+   <div id="tabMain">
+    <h1 class="ph">Главная</h1>
+
+    <section class="card row link bad" id="nowShort" hidden>
+      <div>
+        <h2 id="nowShortTitle">—</h2>
+        <p class="muted" id="nowShortText">—</p>
+      </div>
+      <span class="chev" aria-hidden="true">›</span>
+    </section>
+
+    <section class="card row link res-health" id="healthCard" hidden>
+      <div>
+        <h2>Колонка: что-то необычное</h2>
+        <p class="muted" id="healthText">—</p>
+      </div>
+      <span class="chev" aria-hidden="true">›</span>
+    </section>
+
+    <div class="dash">
+    <div class="dash-l">
+    <section id="mediaCard" class="card" hidden>
+      <div class="player">
+        <span class="pl-ic" id="nowIc"><svg class="i"><use href="#i-music"/></svg></span>
+        <div class="pl-now">
+          <div class="pl-kind" id="nowKind">Ничего не играет</div>
+          <div class="pl-title" id="nowText">Скажите «включи радио» или выберите ниже</div>
+          <div class="pl-track" id="nowTrack" hidden></div>
+        </div>
+        <button id="mediaStop" class="secondary" type="button" hidden><svg class="i"><use href="#i-stop"/></svg>Стоп</button>
+      </div>
+      <div class="sleep" id="sleepBox" hidden>
+        <div class="sleep-head"><svg class="i"><use href="#i-moon"/></svg><b>Таймер сна</b><span id="sleepLeft" class="muted"></span></div>
+        <div class="chips-sel" id="sleepBtns">
+          <button type="button" data-m="15">15 мин</button>
+          <button type="button" data-m="30">30 мин</button>
+          <button type="button" data-m="45">45 мин</button>
+          <button type="button" data-m="60">1 час</button>
+          <button type="button" data-m="90">1,5 часа</button>
+          <button type="button" data-m="0" id="sleepOff" class="danger" hidden>Отменить</button>
+        </div>
+        <p class="hint">Звук плавно затихнет и выключится. Голосом: «выключи через полчаса».</p>
+      </div>
+    </section>
+
+    <section id="radioCard" class="card" hidden>
+      <div class="row"><h2>Радио</h2><button id="radioAll" class="ghost" type="button">Все станции ›</button></div>
+      <ul id="radio" class="tiles"></ul>
+      <div id="podcasts" class="btns mt"></div>
+      <div id="soundsBox">
+        <h3 class="mini">Звук для сна</h3>
+        <div class="inline">
+          <select id="sound" aria-label="звук"></select>
+          <span class="unit-in"><input id="soundMin" type="number" min="1" max="720" inputmode="numeric" aria-label="минут"><span>мин</span></span>
+          <button id="soundPlay" class="secondary" type="button">Включить</button>
+        </div>
+      </div>
+    </section>
+    </div>
+
+    <div class="dash-r">
+    <section class="card row">
+      <div>
+        <h2>Голосовой ассистент</h2>
+        <p class="muted" id="modeText">—</p>
+        <p class="muted" id="nightText" hidden></p>
+      </div>
+      <label class="switch"><input id="mode" type="checkbox" aria-label="Голосовой ассистент"><span></span></label>
+    </section>
+
+    <section class="card">
+      <div class="row"><h2>Таймеры</h2><button id="mainTzChip" class="ghost small-tz" type="button" hidden></button></div>
+      <ul id="timers" class="list"></ul>
+      <div class="chips-sel" id="tPresets" aria-label="Быстрый таймер">
+        <button type="button" data-m="5">5 мин</button>
+        <button type="button" data-m="10">10 мин</button>
+        <button type="button" data-m="15">15 мин</button>
+        <button type="button" data-m="30">30 мин</button>
+        <button type="button" data-m="60">1 час</button>
+      </div>
+      <form id="timerForm" class="tform">
+        <span class="tf-l">Свой</span>
+        <span class="unit-in"><input id="tMin" type="number" min="1" max="1440" inputmode="numeric" value="10" required aria-label="минут"><span>мин</span></span>
+        <input id="tLabel" type="text" maxlength="40" placeholder="Без названия" aria-label="название">
+        <button type="submit">Поставить</button>
+      </form>
+      <button id="clearTimers" class="ghost danger" type="button" hidden>Отменить все таймеры</button>
+    </section>
+
+    <section class="card row link" id="alarmsCard">
+      <div>
+        <h2>Будильники</h2>
+        <p class="muted" id="alarmsNext">—</p>
+      </div>
+      <span class="chev" aria-hidden="true">›</span>
+    </section>
+
+    <section id="scenesCard" class="card" hidden>
+      <h2>Сценарии</h2>
+      <div id="scenes" class="btns"></div>
+    </section>
+
+    <section id="phoneCard" class="card row" hidden>
+      <div>
+        <h2>Где телефон</h2>
+        <p class="muted">Громкий пуш на телефон.</p>
+      </div>
+      <button id="findPhone" class="secondary">Найти</button>
+    </section>
+    </div>
+    </div>
+   </div>
+
+   <div id="tabAlarms" hidden>
+    <div class="ph-row">
+      <h1 class="ph">Будильники</h1>
+      <button id="alAddToggle" class="secondary" type="button" aria-expanded="false" aria-controls="alEditCard">+ Добавить будильник</button>
+    </div>
+
+    <section id="alEditCard" class="card r-add" hidden>
+      <h2 id="alEditTitle">Новый будильник</h2>
+      <form id="alForm" aria-labelledby="alEditTitle">
+        <div class="al-top">
+          <div class="field"><label class="lbl" for="alTime">Время</label><input id="alTime" class="hm al-time" type="time" value="07:30" required></div>
+          <div class="field al-name"><label class="lbl" for="alLabel">Название</label><input id="alLabel" type="text" maxlength="40" placeholder="Будильник" autocomplete="off"></div>
+        </div>
+        <div class="field">
+          <span class="lbl" id="alDaysLbl">Дни недели</span>
+          <div class="al-days" id="alDays" role="group" aria-labelledby="alDaysLbl"></div>
+          <div class="chips-sel al-presets" id="alPresets">
+            <button type="button" data-d="0">Один раз</button>
+            <button type="button" data-d="31">Будни</button>
+            <button type="button" data-d="96">Выходные</button>
+            <button type="button" data-d="127">Каждый день</button>
+          </div>
+        </div>
+        <div class="field">
+          <label class="lbl" for="alTone">Мелодия</label>
+          <div class="inline al-tone"><select id="alTone"></select><button id="alPreview" class="secondary" type="button"><svg class="i"><use href="#i-play"/></svg>Послушать</button></div>
+        </div>
+        <div class="actions"><button type="submit" id="alSave">Добавить</button><button id="alCancel" class="secondary" type="button">Отмена</button><button id="alDelete" class="secondary danger" type="button" hidden>Удалить</button></div>
+      </form>
+      <p class="hint" id="alHint">Без выбранных дней будильник прозвенит один раз и выключится, но останется в списке.</p>
+    </section>
+
+    <section class="card">
+      <div class="row"><h2>Мои будильники</h2><span id="alTz" class="muted al-tz"></span></div>
+      <ul id="alList" class="list al-list"></ul>
+      <p class="hint">Голосом: «разбуди в семь», «будильник на 6:30 каждый день», «отмени будильники» (выключит, но не удалит).</p>
+    </section>
+   </div>
+
+   <div id="tabTalk" hidden>
+    <h1 class="ph">Разговор <small>как колонка слушает и когда отвечает</small></h1>
+    <div id="setTalk"></div>
+   </div>
+
+   <div id="tabRecog" hidden>
+    <h1 class="ph">Распознавание <small>речь в текст</small></h1>
+    <div id="setRecog"></div>
+   </div>
+
+   <div id="tabModel" hidden>
+    <h1 class="ph">Модель <small>характер и память; саму модель выбирают в связке</small></h1>
+    <div id="setModel"></div>
+    <section class="card" id="promptExtras" hidden>
+      <h2>Что добавляется автоматически</h2>
+      <p class="muted" id="peNote"></p>
+      <div id="peList"></div>
+    </section>
+   </div>
+
+   <div id="tabNight" hidden>
+    <h1 class="ph">Ночной режим <small>тише и короче в заданные часы</small></h1>
+    <p class="muted night-tz" id="nightTz" hidden></p>
+    <div id="setNight"></div>
+   </div>
+
+   <div id="tabSpend" hidden>
+    <h1 class="ph">Траты</h1>
+    <section class="sp-top">
+      <div id="spend"></div>
+    </section>
+    <section class="card" id="spMore">
+      <div class="row"><h2 id="spHeading">По дням и сервисам</h2><button id="spendTzChip" class="ghost small-tz" type="button" hidden></button></div>
+      <nav id="spPeriod" class="seg">
+        <button type="button" data-p="today">Сегодня</button>
+        <button type="button" data-p="7d" class="on">7 дней</button>
+        <button type="button" data-p="30d">30 дней</button>
+        <button type="button" data-p="month">Месяц</button>
+      </nav>
+      <p class="sptotal" id="spTotal"></p>
+      <div id="spDays" class="spdays" role="img" aria-label="Траты по дням"></div>
+      <div id="spLegend" class="splegend"></div>
+      <table id="spTable" class="sptable"></table>
+      <p class="hint" id="spNote"></p>
+    </section>
+    <h2 class="sub">Лимиты</h2>
+    <div id="setBudget"></div>
+
+   </div>
+
+   <div id="tabRes" hidden>
+    <h1 class="ph">Ресурсы <small id="resUp"></small></h1>
+    <p class="muted err" id="resOff" hidden>Сбор ресурсов работает только на Linux: на колонке или в docker.</p>
+    <section class="card">
+      <h2 id="resAlertHead">Необычное за период</h2>
+      <ul id="resAlertList" class="list"></ul>
+      <p class="muted" id="resAlertEmpty" hidden>Ни роста памяти, ни долгой загрузки, ни падений.</p>
+    </section>
+    <ul class="res-tiles" id="resTiles"></ul>
+    <section class="card res">
+      <h2>История</h2>
+      <nav id="resRange" class="seg" aria-label="Период">
+        <button type="button" data-r="1h">1 ч</button>
+        <button type="button" data-r="6h">6 ч</button>
+        <button type="button" data-r="24h" class="on">24 ч</button>
+        <button type="button" data-r="7d">7 дней</button>
+        <button type="button" data-r="14d">14 дней</button>
+      </nav>
+      <div id="resCharts" class="res-charts"></div>
+      <p class="hint res-key"><span class="k band-warn">внимание</span><span class="k band-bad">плохо</span><span class="k start-crash">падение</span><span class="k start-restart">перезапуск</span></p>
+      <p class="hint" id="resNote"></p>
+    </section>
+    <section class="card res">
+      <h2>Процессы колонки</h2>
+      <table id="resTop" class="sptable"></table>
+      <p class="hint">Сверху — по памяти. Процессор — с прошлого обновления страницы (раз в 15 секунд). Средняя нагрузка на Echo около 5–6 и без работы: это потоки ядра MediaTek в ожидании, процессор они не занимают.</p>
+    </section>
+   </div>
+
+   <div id="tabSystem" hidden>
+    <h1 class="ph">Система</h1>
+    <section class="card rows" id="placeCard">
+      <div class="set-row wide">
+        <form id="placeForm" class="tz-form" aria-labelledby="placeLabel">
+          <div class="set-text">
+            <label id="placeLabel" for="placeSearch" class="set-title">Место колонки <span id="placeChg" class="set-chg" hidden>· <button id="placeReset" class="linkbtn" type="button">сбросить</button></span></label>
+            <div id="placeNow" class="set-sub" role="status" aria-live="polite">—</div>
+            <div class="set-sub">Модель знает это место в каждом разговоре: погода и местные вопросы без «в каком вы городе». Выбор ставит и часовой пояс места.</div>
+          </div>
+          <div class="tz-controls">
+            <input id="placeSearch" type="search" maxlength="100" placeholder="Город: Москва, Portland…" aria-label="Поиск города" autocomplete="off" spellcheck="false">
+            <div class="actions"><button id="placeFind" type="submit">Найти</button></div>
+          </div>
+          <ul id="placeResults" class="list" hidden></ul>
+        </form>
+      </div>
+    </section>
+    <section class="card rows" id="clockCard">
+      <div class="clk-head">
+        <div>
+          <h2>Время и часовой пояс</h2>
+          <p class="muted" id="clkDate">—</p>
+        </div>
+        <div class="clk-now">
+          <time id="clkTime" class="clk-time">--:--:--</time>
+          <span id="clkTzBadge" class="badge">—</span>
+        </div>
+      </div>
+      <div class="set-row bool">
+        <div class="set-text">
+          <div class="set-title">Автосинхронизация времени</div>
+          <div id="clkSyncMeta" class="set-sub" role="status" aria-live="polite">Проверка часов по NTP при запуске и каждый час.</div>
+        </div>
+        <div class="clk-act">
+          <button id="clkSyncBtn" class="secondary" type="button">Синхронизировать</button>
+          <label class="switch"><input id="clkAuto" type="checkbox" aria-label="Автосинхронизация времени"><span></span></label>
+        </div>
+      </div>
+      <div class="set-row wide">
+        <form id="tzForm" class="tz-form" aria-labelledby="tzLabel">
+          <div class="set-text">
+            <label id="tzLabel" for="tzSelect" class="set-title">Часовой пояс <span id="tzChg" class="set-chg" hidden>изменено · <button id="tzReset" class="linkbtn" type="button">сбросить</button></span></label>
+            <div id="tzHelp" class="set-sub">Для будильников, ночного режима, журнала и почасовых трат. Применяется сразу, без перезапуска.</div>
+          </div>
+          <div class="tz-controls">
+            <input id="tzSearch" type="search" maxlength="60" placeholder="Город или пояс: Москва, Tokyo…" aria-label="Поиск часового пояса" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+            <select id="tzSelect" name="timezone" aria-describedby="tzHelp"></select>
+            <div class="actions">
+              <button id="tzSave" type="submit">Сохранить</button>
+              <button id="tzDetect" class="secondary" type="button">Как в браузере</button>
+            </div>
+          </div>
+          <p id="tzBrowserNote" class="hint" hidden></p>
+        </form>
+      </div>
+    </section>
+    <section class="card rows">
+      <div class="set-row">
+        <div class="set-text"><div class="set-title">Перезапустить dotvoice</div><div class="set-sub">Около 5 секунд. Идущий разговор или музыка прервутся. Нужен, чтобы применить изменённые настройки.</div></div>
+        <button id="sysRestart" class="secondary" type="button">Перезапустить</button>
+      </div>
+    </section>
+    <section class="card" id="mcpCard">
+      <div class="row"><h2>Внешние инструменты (MCP)</h2><button id="mcpRefresh" class="ghost" type="button">Обновить</button></div>
+      <p class="muted" id="mcpOff">Выключено. Серверы задаются в секции <code>[mcp]</code> файла <code>dotvoice.toml</code>, токен в <code>dotvoice.env</code>.</p>
+      <div id="mcpServers"></div>
+    </section>
+    <section class="card">
+      <h2>Последние ошибки</h2>
+      <ul id="errors" class="list"></ul>
+    </section>
+    <section class="card">
+      <h2>Голос и кнопка</h2>
+      <dl id="settings"></dl>
+      <p class="hint">Язык, слова активации и кнопка задаются в <code>dotvoice.toml</code>.</p>
+    </section>
+   </div>
+
+   <div id="tabVoice" hidden>
+    <h1 class="ph">Связки <small>распознавание → модель → озвучка</small></h1>
+    <section class="card" id="vStatus">
+      <div class="status">
+        <span id="vDot" class="dot"></span>
+        <div>
+          <h2 id="vTitle">—</h2>
+          <p class="muted" id="vSub"></p>
+        </div>
+      </div>
+      <p class="muted" id="vSwitch" hidden></p>
+      <details class="more" id="manualBox">
+        <summary>Ручной выбор движка (для проверки)</summary>
+        <select id="engine" aria-label="движок"></select>
+        <p class="muted">«Авто» — основная, при сбое запасная. Ручной выбор действует, пока не вернёте «Авто» (голосом или здесь).</p>
+      </details>
+    </section>
+
+    <div id="bundles"></div>
+
+    <section class="card note">
+      <h2>Когда включается запасная</h2>
+      <p class="muted" id="vRules">Основная не подключилась, первый ответ не удался, нет ключа, кончился лимит у провайдера или лимит трат. Основную пробую снова через несколько минут.</p>
+    </section>
+    <p class="foot"><button id="resetBundles" class="ghost danger" type="button">Сбросить мои связки к dotvoice.toml</button></p>
+   </div>
+
+   <div id="tabRadio" hidden>
+    <div class="ph-row">
+      <h1 class="ph">Радио</h1>
+      <button id="rAddToggle" class="secondary" type="button" aria-expanded="false" aria-controls="rAddCard">+ Добавить станцию</button>
+    </div>
+
+    <section id="rAddCard" class="card r-add" hidden>
+      <h2 id="rAddTitle">Добавить по ссылке</h2>
+      <form id="rAdd" aria-labelledby="rAddTitle">
+        <div class="field"><label class="lbl" for="rName">Имя</label><input id="rName" name="name" type="text" maxlength="80" autocomplete="off" required></div>
+        <div class="field"><label class="lbl" for="rUrl">Ссылка на поток</label><input id="rUrl" name="url" type="url" inputmode="url" placeholder="https://…" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" required></div>
+        <div class="field"><label class="lbl" for="rAl">Синонимы для голоса, через запятую</label><input id="rAl" name="aliases" type="text" placeholder="рекорд, record" autocomplete="off"></div>
+        <div class="field"><label class="lbl" for="rTagsIn">Теги, через запятую</label><input id="rTagsIn" name="tags" type="text" placeholder="чилл, калифорния" autocomplete="off"><div id="rTagsPick" class="tag-pick" hidden></div></div>
+        <div class="actions"><button type="submit">Добавить</button><button id="rAddCancel" class="secondary" type="button">Отмена</button></div>
+      </form>
+      <p class="hint">Нужна прямая ссылка на поток MP3, AAC или OGG. Ссылки .m3u8 (HLS) колонка не играет.</p>
+    </section>
+
+    <section class="card">
+      <div class="row"><h2>Станции</h2><span id="rDefault" class="badge" hidden>встроенный список</span><button id="rReset" class="ghost danger" type="button" hidden>Вернуть встроенный список</button></div>
+      <search aria-label="Поиск станций">
+        <form id="rSearch" class="inline">
+          <input id="rQ" name="q" type="search" maxlength="100" placeholder="Станция или жанр" aria-label="Поиск по станциям и каталогу" enterkeyhint="search" autocorrect="off" autocapitalize="none" spellcheck="false">
+          <button id="rCatBtn" type="submit">В каталоге</button>
+          <button id="rFoundClear" class="secondary" type="button" hidden>Сбросить</button>
+        </form>
+      </search>
+      <div id="rCatRes" class="r-cat" hidden>
+        <div class="row"><h3 class="mini">Из каталога radio-browser.info</h3><span class="hint">MP3, AAC, OGG без HLS</span></div>
+        <ul id="rFound" class="list" aria-live="polite"></ul>
+      </div>
+      <div id="rTags" class="r-tags" role="group" aria-label="Фильтр по тегам" hidden></div>
+      <ul id="rList" class="tiles"></ul>
+      <p class="muted" id="rNone" hidden>Нет в списке. Нажмите «В каталоге», чтобы поискать в radio-browser.info.</p>
+      <p class="muted" id="rEmpty" hidden>Список пуст. Найдите станцию в каталоге или добавьте по ссылке.</p>
+      <p class="hint mt">Голосом: «включи радио рекорд транс», «включи KCRW», «включи какое-нибудь техно».</p>
+    </section>
+   </div>
+
+   <div id="tabMusic" hidden>
+    <h1 class="ph">Музыка</h1>
+    <section class="card" id="mNowCard">
+      <div class="m-now">
+        <span class="m-cover" id="mNowCover" aria-hidden="true"><svg class="i"><use href="#i-music"/></svg></span>
+        <div class="m-now-tx">
+          <div class="pl-kind" id="mNowKind">Spotify</div>
+          <div class="pl-title" id="mNowTitle">Ничего не играет</div>
+          <div class="muted m-now-sub" id="mNowSub"></div>
+          <div class="m-bar" id="mBar" hidden><span id="mBarFill"></span></div>
+        </div>
+      </div>
+      <div class="m-ctl" id="mCtl" role="group" aria-label="Управление" hidden>
+        <button type="button" class="secondary" data-a="previous" aria-label="Предыдущий трек"><svg class="i"><use href="#i-prev"/></svg></button>
+        <button type="button" id="mPlayPause" data-a="pause" aria-label="Пауза"><svg class="i"><use href="#i-pause"/></svg></button>
+        <button type="button" class="secondary" data-a="next" aria-label="Следующий трек"><svg class="i"><use href="#i-next"/></svg></button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="visually-hidden" id="mSearchTitle">Поиск в Spotify</h2>
+      <search aria-labelledby="mSearchTitle">
+        <form id="mSearch" class="inline m-search">
+          <input id="mQ" name="q" type="search" maxlength="100" placeholder="Трек или исполнитель" aria-label="Поиск в Spotify" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false">
+          <button type="submit"><svg class="i"><use href="#i-search"/></svg>Найти</button>
+        </form>
+      </search>
+      <div class="r-tags m-kinds" id="mKinds" role="group" aria-label="Что искать">
+        <button type="button" class="on" aria-pressed="true" data-k="">Всё</button>
+        <button type="button" aria-pressed="false" data-k="track">Треки</button>
+        <button type="button" aria-pressed="false" data-k="artist">Исполнители</button>
+        <button type="button" aria-pressed="false" data-k="album">Альбомы</button>
+        <button type="button" aria-pressed="false" data-k="playlist">Плейлисты</button>
+      </div>
+      <div id="mResBox" hidden>
+        <ul id="mRes" class="m-list" aria-live="polite"></ul>
+      </div>
+      <p class="err" id="mOff" hidden></p>
+    </section>
+
+    <section class="card">
+      <div class="row"><h2>История</h2><button id="mHistClear" class="ghost danger" type="button" hidden>Очистить</button></div>
+      <ul id="mHist" class="m-list"></ul>
+      <p class="muted" id="mHistEmpty">Здесь появится всё, что вы включали со страницы или голосом.</p>
+      <p class="hint mt">Голосом: «включи Queen», «поставь альбом A Night at the Opera», «следующий трек».</p>
+    </section>
+   </div>
+
+   <div id="tabKeys" hidden>
+    <h1 class="ph">Ключи <small>доступ к сервисам</small></h1>
+    <section class="card" id="kLock">
+      <h2>Раздел под паролем</h2>
+      <p class="muted">Ключи можно только заменить: колонка не показывает их целиком, только последние 4 символа.</p>
+      <form id="kLockForm" class="inline mt" autocomplete="off">
+        <input id="kPw" type="password" autocomplete="current-password" placeholder="Пароль раздела" aria-label="Пароль раздела «Ключи»" autocapitalize="none" spellcheck="false">
+        <button type="submit">Открыть</button>
+      </form>
+      <p id="kLockErr" class="err" hidden></p>
+      <p class="hint mt">Пароль лежит на колонке в <code>dotvoice.env</code>, строка <code>DOTVOICE_KEYS_PASSWORD</code>. Сменить его можно здесь же, в списке ключей.</p>
+    </section>
+    <div id="kList" hidden>
+      <section class="card note" id="kRestart" hidden>
+        <div class="row"><h2>Нужен перезапуск</h2><button id="kRestartBtn" class="secondary" type="button">Перезапустить</button></div>
+        <p class="muted">Этот ключ dotvoice читает при старте. Около 5 секунд, музыка прервётся.</p>
+      </section>
+      <section class="card rows">
+        <div class="row"><h2>Ключи API</h2><button id="kClose" class="ghost" type="button">Закрыть раздел</button></div>
+        <div id="kRows"></div>
+        <p class="hint mt">«Проверить» делает бесплатный запрос (список моделей или данные аккаунта) и ничего не тратит. Файл: <code id="kFile"></code>, права 600; прежнее значение хранится рядом в <code>.prev</code>.</p>
+      </section>
+    </div>
+   </div>
+
+   <div id="tabJournal" hidden>
+    <h1 class="ph">Журнал</h1>
+    <section class="card">
+      <div class="row"><h2>Что колонка услышала</h2><button id="jReload" class="ghost" type="button">Обновить</button></div>
+      <p class="muted">Каждая фраза: распознанный текст, что сделала колонка и что ответила. ▶ — послушать, что на самом деле записал микрофон.</p>
+      <p class="muted err" id="jOff" hidden>Журнал выключен: [journal] enabled = false в dotvoice.toml.</p>
+      <nav id="jFilter" class="seg mt">
+        <button type="button" data-f="all" class="on">Все</button>
+        <button type="button" data-f="bad">Не понято</button>
+        <button type="button" data-f="local">Команды</button>
+        <button type="button" data-f="llm">Модель</button>
+      </nav>
+      <input id="jQ" class="mt" type="text" maxlength="60" placeholder="Поиск по словам">
+      <p class="hint" id="jStats"></p>
+    </section>
+    <section class="card">
+      <ul id="jList" class="list"></ul>
+      <p class="muted" id="jEmpty" hidden>Пока пусто. Скажите что-нибудь колонке.</p>
+    </section>
+   </div>
+
+  </div>
+  <p id="toast" class="toast" hidden></p>
+</main>
+<script src="app.js"></script>
+<script src="picker.js"></script>
+<script src="voice.js"></script>
+<script src="radio.js"></script>
+<script src="alarms.js"></script>
+<script src="music.js"></script>
+<script src="journal.js"></script>
+<script src="spend.js"></script>
+<script src="settings.js"></script>
+<script src="clock.js"></script>
+<script src="sysmon.js"></script>
+<script src="keys.js"></script>
+<script src="shell.js"></script>
+</body>
+</html>

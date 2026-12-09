@@ -1,0 +1,33 @@
+# Claude Haiku 5.5 с поиском в интернете + голос ElevenLabs v4 Turbo.
+# Ключи: ANTHROPIC_API_KEY, ELEVENLABS_API_KEY, OPENAI_API_KEY (распознавание).
+engine = "pipeline"
+[pipeline.stt]
+provider = "openai"
+model = "gpt-4o-transcribe"
+api_key_env = "OPENAI_API_KEY"
+[pipeline.llm]
+provider = "anthropic"
+model = "claude-haiku-5-5"
+api_key_env = "ANTHROPIC_API_KEY"
+max_tokens = 2000          # вместе с размышлением модели
+effort = "low"             # low | medium | high
+web_search = true          # серверный поиск Anthropic, $10 за 1000 поисков
+search_max_uses = 3
+[pipeline.tts]
+# Голос 1 (по умолчанию): ElevenLabs Eleven v4 Turbo, понимает теги интонации.
+provider = "elevenlabs"
+model = "eleven_v4_turbo"  # eleven_v4 — лучше, но медленнее
+voice = "VOICE_ID"         # ID голоса из библиотеки ElevenLabs
+api_key_env = "ELEVENLABS_API_KEY"
+sample_rate = 24000
+expressiveness = "medium"  # эмоции везде, где уместно, сила средняя; low — сдержаннее
+similarity = 0.75
+# stability = 0.5          # Natural; выше = ровнее, ниже = ярче
+#
+# Голос 2: OpenAI gpt-4o-mini-tts с указанием, как говорить (теги вырезаются):
+# provider = "openai"
+# model = "gpt-4o-mini-tts"
+# voice = "marin"
+# api_key_env = "OPENAI_API_KEY"
+# sample_rate = 24000
+# instructions = "Говори тепло, спокойно и естественно, как живой собеседник."
