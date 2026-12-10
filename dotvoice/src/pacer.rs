@@ -98,7 +98,11 @@ pub fn note_due(n: usize, sent: usize, lead: usize, what: &str) -> bool {
             what,
             gap_ms = gap * PERIOD.as_millis() as u64,
             total_periods = total,
-            "звук: отправка опоздала, Echo доиграла запас"
+            "{}",
+            crate::tr!(
+                "звук: отправка опоздала, Echo доиграла запас",
+                "audio: sending fell behind, the Echo played out its buffer"
+            )
         );
     }
     true

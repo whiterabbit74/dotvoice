@@ -1,9 +1,10 @@
-# Home Assistant package: управление dotvoice без терминала.
+# Home Assistant package: control dotvoice without a terminal.
 # 1. configuration.yaml:  homeassistant: { packages: !include_dir_named packages }
-# 2. Положить файл в config/packages/dotvoice.yaml, заменить 192.168.1.20 на адрес сервера.
+# 2. Put this file in config/packages/dotvoice.yaml and replace 192.168.1.20 with the
+#    address of dotvoice (the Echo itself in edge mode, or the server).
 # 3. secrets.yaml:  dotvoice_auth: "Bearer <DOTVOICE_CONTROL_TOKEN>"
-# 4. Перезапустить HA. Появятся: switch.dotvoice_assistant, input_select.dotvoice_engine,
-#    sensor.dotvoice_spend_today, кнопки таймеров в rest_command.
+# 4. Restart HA. You get switch.dotvoice_assistant, input_select.dotvoice_engine,
+#    sensor.dotvoice_spend_today and timer commands in rest_command.
 
 rest:
   - resource: http://192.168.1.20:7701/api/status
@@ -20,7 +21,7 @@ rest:
         value_template: "{{ value_json.spend.month_usd | round(2) }}"
         unit_of_measurement: USD
       - name: dotvoice engines down
-        value_template: "{{ value_json.down | join(', ') if value_json.down else 'нет' }}"
+        value_template: "{{ value_json.down | join(', ') if value_json.down else 'none' }}"
 
 switch:
   - platform: rest
@@ -41,7 +42,7 @@ rest_command:
     headers:
       Authorization: !secret dotvoice_auth
     content_type: application/json
-    # tojson: кавычка или \ в значении не ломает JSON и не добавляет полей.
+    # tojson: a quote or \ in the value can't break the JSON or add fields.
     payload: '{{ {"engine": engine} | tojson }}'
   dotvoice_timer:
     url: http://192.168.1.20:7701/api/timers
@@ -60,12 +61,12 @@ rest_command:
 
 input_select:
   dotvoice_engine:
-    name: Движок колонки
+    name: Speaker engine
     options: [auto, chatgpt, chatgpt_dot, openai_realtime, pipeline, gemini_live, mock]
     initial: auto
 
 automation:
-  - alias: dotvoice — выбрать движок
+  - alias: dotvoice - pick the engine
     id: dotvoice_engine_select
     triggers:
       - trigger: state
@@ -75,13 +76,13 @@ automation:
         data:
           engine: "{{ states('input_select.dotvoice_engine') }}"
 
-# Музыка (Apple Music через Music Assistant) — пример скрипта для дашборда.
+# Music (Apple Music through Music Assistant): a sample script for the dashboard.
 script:
   dotvoice_play_music:
-    alias: Включить музыку на Echo
+    alias: Play music on the Echo
     fields:
       query:
-        description: Исполнитель, песня, альбом или плейлист
+        description: Artist, song, album or playlist
     sequence:
       - action: music_assistant.play_media
         target:

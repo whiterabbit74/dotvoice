@@ -165,8 +165,12 @@ pub async fn serve(cfg: Arc<EdgeSection>, rt: Arc<Runtime>) -> Result<()> {
         .with_context(|| format!("bind {}", cfg.listen))?;
     tracing::info!(
         engine = rt.cfg.engine.as_str(),
-        "edge: жду Echo на ws://{}",
-        cfg.listen
+        "{}",
+        crate::tr!(
+            "edge: жду Echo на ws://{}",
+            "edge: waiting for the Echo on ws://{}",
+            cfg.listen
+        )
     );
     let edge = Arc::new(Edge {
         cfg,
@@ -186,7 +190,14 @@ pub async fn serve(cfg: Arc<EdgeSection>, rt: Arc<Runtime>) -> Result<()> {
                 match rx.recv().await {
                     Ok(ev) => Arc::clone(&edge).on_event(ev).await,
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
-                        tracing::warn!(lost = n, "edge: пропущены события (очередь переполнена)");
+                        tracing::warn!(
+                            lost = n,
+                            "{}",
+                            crate::tr!(
+                                "edge: пропущены события (очередь переполнена)",
+                                "edge: events dropped (queue full)"
+                            )
+                        );
                     }
                     Err(_) => break,
                 }
@@ -200,7 +211,11 @@ pub async fn serve(cfg: Arc<EdgeSection>, rt: Arc<Runtime>) -> Result<()> {
         let edge = Arc::clone(&edge);
         tokio::spawn(async move {
             if let Err(e) = edge.accept(stream).await {
-                tracing::warn!(%peer, "edge: соединение закрыто: {e:#}");
+                tracing::warn!(
+                    %peer,
+                    "{}",
+                    crate::tr!("edge: соединение закрыто: {e:#}", "edge: connection closed: {e:#}")
+                );
             }
         });
     }
@@ -212,7 +227,11 @@ where
     S: futures_util::Stream<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin,
 {
     match tokio::time::timeout(READ_IDLE, src.next()).await {
-        Err(_) => anyhow::bail!("Echo молчит {} с, сокет мёртв", READ_IDLE.as_secs()),
+        Err(_) => anyhow::bail!(crate::tr!(
+            "Echo молчит {} с, сокет мёртв",
+            "the Echo has been silent for {} s, the socket is dead",
+            READ_IDLE.as_secs()
+        )),
         Ok(None) => Ok(None),
         Ok(Some(m)) => Ok(Some(m?)),
     }
@@ -295,7 +314,13 @@ impl Edge {
             "/control" => self.control(ws).await,
             "/data" => self.data(ws).await,
             other => {
-                tracing::info!("edge: плоскость {other} не поддерживается");
+                tracing::info!(
+                    "{}",
+                    crate::tr!(
+                        "edge: плоскость {other} не поддерживается",
+                        "edge: plane {other} is not supported"
+                    )
+                );
                 Ok(())
             }
         }
@@ -306,7 +331,13 @@ impl Edge {
             && let Err(mpsc::error::TrySendError::Full(_)) = tx.try_send(Message::text(v.to_string()))
         {
             // Echo не читает (запись висит до WRITE_WAIT): не копим без конца.
-            tracing::warn!("edge: очередь команд к Echo полна, команда пропущена");
+            tracing::warn!(
+                "{}",
+                crate::tr!(
+                    "edge: очередь команд к Echo полна, команда пропущена",
+                    "edge: the command queue to the Echo is full, command dropped"
+                )
+            );
         }
     }
 
@@ -448,9 +479,19 @@ impl Edge {
             .map(|a| a.iter().filter_map(|x| x.as_str()).collect())
             .unwrap_or_default();
         if !caps.contains(&"oww_local_only") {
-            tracing::warn!("edge: прошивка без oww_local_only — wake word на Echo не заработает");
+            tracing::warn!(
+                "{}",
+                crate::tr!(
+                    "edge: прошивка без oww_local_only — wake word на Echo не заработает",
+                    "edge: firmware without oww_local_only — the wake word on the Echo will not work"
+                )
+            );
         }
-        tracing::info!(device = %id, "edge: Echo зарегистрировалась");
+        tracing::info!(
+            device = %id,
+            "{}",
+            crate::tr!("edge: Echo зарегистрировалась", "edge: the Echo registered")
+        );
         *self.rt.edge_device.lock().unwrap() = Some(id.clone());
         {
             let mut d = self.dev.lock().await;
@@ -459,7 +500,13 @@ impl Edge {
             d.local_wake = false;
         }
         if !caps.contains(&"audio_mix") {
-            tracing::warn!("edge: прошивка без audio_mix — радио остановится на время разговора");
+            tracing::warn!(
+                "{}",
+                crate::tr!(
+                    "edge: прошивка без audio_mix — радио остановится на время разговора",
+                    "edge: firmware without audio_mix — the radio will stop during a conversation"
+                )
+            );
         }
         self.send_control(json!({
             "type": "ack",
@@ -482,12 +529,21 @@ impl Edge {
         }
         self.send_control(cfg).await;
         if level == 0 {
-            self.set_level(0, "тишина после переподключения").await;
+            self.set_level(
+                0,
+                &crate::tr!("тишина после переподключения", "silence after reconnect"),
+            ).await;
         }
         // Прошивка после перезапуска гасит кольцо: «пропущенный» вернуть.
         // Будильник прозвенел бы, пока колонка была выключена: «пропущенный».
         if self.rt.timers.take_missed() && self.rt.cfg.led.enabled && self.rt.cfg.led.missed {
-            tracing::info!("edge: будильник пропущен, пока колонка была выключена");
+            tracing::info!(
+                "{}",
+                crate::tr!(
+                    "edge: будильник пропущен, пока колонка была выключена",
+                    "edge: alarm missed while the speaker was off"
+                )
+            );
             self.dev.lock().await.missed = true;
         }
         if self.dev.lock().await.missed {
@@ -512,7 +568,11 @@ impl Edge {
             .take()
             .map(|t| t.elapsed())
             .unwrap_or_default();
-        tracing::info!(held_ms = held.as_millis() as u64, "edge: кнопка");
+        tracing::info!(
+            held_ms = held.as_millis() as u64,
+            "{}",
+            crate::tr!("edge: кнопка", "edge: button")
+        );
         if self.stop_ring().await || self.clear_missed().await {
             return;
         }
@@ -524,7 +584,10 @@ impl Edge {
         if held < LONG_PRESS && self.rt.media.now().is_some() {
             let id = self.dev.lock().await.device_id.clone();
             self.rt.stop_playback(&id);
-            tracing::info!("edge: кнопка — музыка остановлена");
+            tracing::info!(
+                "{}",
+                crate::tr!("edge: кнопка — музыка остановлена", "edge: button — music stopped")
+            );
             return;
         }
         if self.rt.mode_on() {
@@ -625,13 +688,17 @@ impl Edge {
                 to = level,
                 set = target,
                 scale = d.volume * 10.0,
-                "громкость: кнопка на корпусе"
+                "{}",
+                crate::tr!("громкость: кнопка на корпусе", "volume: button on the case")
             );
             save_volume(&self.rt, d.volume);
             (target != level).then_some(target)
         };
         if let Some(l) = fix {
-            self.set_level(l, "кнопка ниже порога Echo").await;
+            self.set_level(
+                l,
+                &crate::tr!("кнопка ниже порога Echo", "button below the Echo floor"),
+            ).await;
         }
     }
 
@@ -649,7 +716,8 @@ impl Edge {
             level,
             db = crate::volume::level_to_db(level).unwrap_or(f32::NEG_INFINITY),
             reason,
-            "громкость: ставлю"
+            "{}",
+            crate::tr!("громкость: ставлю", "volume: setting")
         );
         self.send_control(json!({"type": "volume_set", "level": level}))
             .await;
@@ -683,12 +751,24 @@ impl Edge {
                             now = was,
                             ?min,
                             ?max,
-                            "громкость: уже в границах, не трогаю"
+                            "{}",
+                            crate::tr!(
+                                "громкость: уже в границах, не трогаю",
+                                "volume: already within limits, leaving it"
+                            )
                         );
                         return;
                     }
                     d.volume = v;
-                    tracing::info!(from = was, to = v, "громкость: подвожу к границе ночи/утра");
+                    tracing::info!(
+                        from = was,
+                        to = v,
+                        "{}",
+                        crate::tr!(
+                            "громкость: подвожу к границе ночи/утра",
+                            "volume: moving to the night/morning limit"
+                        )
+                    );
                     if d.ring_restore.is_some() {
                         // Звенит будильник: его громкость не трогаем, новая
                         // граница применится, когда он смолкнет.
@@ -700,7 +780,7 @@ impl Edge {
                     v
                 };
                 save_volume(&self.rt, v);
-                self.set_level(ha_volume_to_device(v), "ночь/утро")
+                self.set_level(ha_volume_to_device(v), &crate::tr!("ночь/утро", "night/morning"))
                     .await;
             }
             DeviceEvent::Volume {
@@ -723,7 +803,7 @@ impl Edge {
                     d.volume
                 };
                 save_volume(&self.rt, v);
-                self.set_level(ha_volume_to_device(v), "команда")
+                self.set_level(ha_volume_to_device(v), &crate::tr!("команда", "command"))
                     .await;
             }
             DeviceEvent::Ring {
@@ -737,7 +817,13 @@ impl Edge {
                     return;
                 }
                 let preview = kind == "preview";
-                tracing::info!(%label, %tone, preview, "edge: звенит");
+                tracing::info!(
+                    %label,
+                    %tone,
+                    preview,
+                    "{}",
+                    crate::tr!("edge: звенит", "edge: ringing")
+                );
                 tokio::spawn(self.ring_loop(volume, tone, preview));
             }
             DeviceEvent::Led { device_id, anim } => {
@@ -821,7 +907,7 @@ impl Edge {
                 break;
             }
             let n = pacer::due(started, Instant::now(), sent, MUSIC_LEAD);
-            pacer::note_due(n, sent, MUSIC_LEAD, "музыка");
+            pacer::note_due(n, sent, MUSIC_LEAD, crate::trs!("музыка", "music"));
             for _ in 0..n {
                 self.send_data(pacer::frame(kind, &pacer.next_period()))
                     .await;
@@ -829,7 +915,12 @@ impl Edge {
             }
         }
         self.send_data(vec![eos]).await;
-        tracing::info!(run_id, periods = sent, "edge: музыка окончена");
+        tracing::info!(
+            run_id,
+            periods = sent,
+            "{}",
+            crate::tr!("edge: музыка окончена", "edge: music ended")
+        );
     }
 
     /// Сигналы + красный свет до кнопки/слова, максимум 60 с.
@@ -842,7 +933,7 @@ impl Edge {
         let wait_call = Instant::now();
         while self.dev.lock().await.call.is_some() {
             if wait_call.elapsed() >= RING_WAIT_CALL {
-                self.hangup("будильник").await;
+                self.hangup(&crate::tr!("будильник", "alarm")).await;
                 for _ in 0..50 {
                     if self.dev.lock().await.call.is_none() {
                         break;
@@ -860,7 +951,13 @@ impl Edge {
                 break;
             }
             if i == 0 {
-                tracing::warn!("edge: будильник ждёт подключения Echo");
+                tracing::warn!(
+                    "{}",
+                    crate::tr!(
+                        "edge: будильник ждёт подключения Echo",
+                        "edge: the alarm is waiting for the Echo to connect"
+                    )
+                );
             }
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
@@ -882,7 +979,7 @@ impl Edge {
                     d.ring_restore = Some(d.volume);
                 }
             }
-            self.set_level(ha_volume_to_device(v), "будильник")
+            self.set_level(ha_volume_to_device(v), &crate::tr!("будильник", "alarm"))
                 .await;
         }
         let mut dismissed = false;
@@ -907,7 +1004,7 @@ impl Edge {
                         last_feed = Some(Instant::now());
                     }
                     let n = pacer::due(started, Instant::now(), sent, self.cfg.lead_periods);
-                    pacer::note_due(n, sent, self.cfg.lead_periods, "звонок");
+                    pacer::note_due(n, sent, self.cfg.lead_periods, crate::trs!("звонок", "ring"));
                     for _ in 0..n {
                         self.send_data(pacer::speaker_frame(&pacer.next_period())).await;
                         sent += 1;
@@ -922,7 +1019,10 @@ impl Edge {
                 // Нас сменил новый звонок: звук, свет, громкость и ducking теперь
                 // его, их не трогать (иначе его не погасить и свет гаснет).
                 drop(d);
-                tracing::info!("edge: звонок сменён новым");
+                tracing::info!(
+                    "{}",
+                    crate::tr!("edge: звонок сменён новым", "edge: ring replaced by a new one")
+                );
                 return;
             }
             d.ring = None;
@@ -930,7 +1030,10 @@ impl Edge {
         self.send_data(vec![pacer::SPEAKER_EOS]).await;
         let restore = self.dev.lock().await.ring_restore.take();
         if let Some(v) = restore {
-            self.set_level(ha_volume_to_device(v), "после будильника")
+            self.set_level(
+                ha_volume_to_device(v),
+                &crate::tr!("после будильника", "after the alarm"),
+            )
                 .await;
         }
         self.duck(false).await;
@@ -1002,7 +1105,12 @@ impl Edge {
         let mut params = CallParams::new(Arc::clone(&self.rt), &device_id);
         params.trigger = trigger.to_string();
         params.wake_model = Some(self.cfg.wake_model.clone());
-        tracing::info!(trigger, ?session, "edge: звонок начат");
+        tracing::info!(
+            trigger,
+            ?session,
+            "{}",
+            crate::tr!("edge: звонок начат", "edge: call started")
+        );
         let task = engine::spawn(params, io);
 
         let edge = Arc::clone(&self);
@@ -1052,13 +1160,24 @@ impl Edge {
                         }
                         ServerMsg::SpeakerDuck { on } => ducked = on,
                         ServerMsg::End { reason: r } => window.on_end(r, Instant::now()),
-                        ServerMsg::Error { message } => tracing::warn!("edge: движок: {message}"),
+                        ServerMsg::Error { message } => tracing::warn!(
+                            "{}",
+                            crate::tr!("edge: движок: {message}", "edge: engine: {message}")
+                        ),
                         ServerMsg::State { state } => {
-                            tracing::debug!(%state, "edge: состояние");
+                            tracing::debug!(
+                                %state,
+                                "{}",
+                                crate::tr!("edge: состояние", "edge: state")
+                            );
                             if state != "listening" { *last_voice.lock().unwrap() = Instant::now(); }
                             window.on_state(&state);
                         }
-                        ServerMsg::Ready { engine } => tracing::info!(%engine, "edge: движок готов"),
+                        ServerMsg::Ready { engine } => tracing::info!(
+                            %engine,
+                            "{}",
+                            crate::tr!("edge: движок готов", "edge: engine ready")
+                        ),
                         ServerMsg::FollowUp { seconds, question: q } => {
                             window.on_follow_up(Duration::from_secs(seconds as u64), Duration::from_secs(q as u64));
                         }
@@ -1066,7 +1185,7 @@ impl Edge {
                     },
                     _ = tick.tick() => {
                         let n = pacer::due(started, Instant::now(), sent, cfg.lead_periods);
-                        pacer::note_due(n, sent, cfg.lead_periods, "голос");
+                        pacer::note_due(n, sent, cfg.lead_periods, crate::trs!("голос", "voice"));
                         for _ in 0..n {
                             let mut period = pacer.next_period();
                             if ducked {
@@ -1110,7 +1229,11 @@ impl Edge {
                                     window_s = window.window().as_secs_f32(),
                                     question = window.question(),
                                     after_speech_s = ?after,
-                                    "edge: окно продолжения закрыто"
+                                    "{}",
+                                    crate::tr!(
+                                        "edge: окно продолжения закрыто",
+                                        "edge: follow-up window closed"
+                                    )
                                 );
                             }
                             break r;
@@ -1126,12 +1249,21 @@ impl Edge {
             edge.send_data(vec![pacer::SPEAKER_EOS]).await;
             if let Some(input) = voice_lev.input_db() {
                 crate::loudness::remember(&edge.rt.state, &voice_key, voice_lev.gain_db());
-                tracing::info!(input_db = input, gain_db = voice_lev.gain_db(), "edge: уровень голоса");
+                tracing::info!(
+                    input_db = input,
+                    gain_db = voice_lev.gain_db(),
+                    "{}",
+                    crate::tr!("edge: уровень голоса", "edge: voice level")
+                );
             }
             let _ = stop_tx.send(true);
             let _ = tokio::time::timeout(Duration::from_secs(3), task).await;
             let coupling = echo_loop.lock().unwrap().coupling;
-            tracing::info!(coupling, "edge: связь динамик→микрофон");
+            tracing::info!(
+                coupling,
+                "{}",
+                crate::tr!("edge: связь динамик→микрофон", "edge: speaker→microphone coupling")
+            );
             edge.dev.lock().await.echo_coupling = Some(coupling);
             edge.finish_call(&reason).await;
         });
@@ -1155,7 +1287,7 @@ impl Edge {
     /// Положить трубку снаружи (кнопка, обрыв). Завершение доделает задача звонка.
     async fn hangup(&self, why: &str) {
         if let Some(c) = &self.dev.lock().await.call {
-            tracing::info!(why, "edge: кладу трубку");
+            tracing::info!(why, "{}", crate::tr!("edge: кладу трубку", "edge: hanging up"));
             let _ = c.stop_tx.send(true);
         }
     }
@@ -1183,7 +1315,7 @@ impl Edge {
         self.send_control(json!({"type": "led_anim", "anim": {"pattern": "off"}}))
             .await;
         self.duck(false).await;
-        tracing::info!(reason, "edge: звонок окончен");
+        tracing::info!(reason, "{}", crate::tr!("edge: звонок окончен", "edge: call ended"));
     }
 
     async fn data(
@@ -1263,7 +1395,11 @@ impl Edge {
                     if rearm {
                         tracing::debug!(
                             sentinel = b[MIC_HEADER],
-                            "edge: конец хода на Echo — перезапускаю микрофон"
+                            "{}",
+                            crate::tr!(
+                                "edge: конец хода на Echo — перезапускаю микрофон",
+                                "edge: end of turn on the Echo — restarting the microphone"
+                            )
                         );
                         self.beam_reset().await;
                         self.send_control(json!({"type": "mic_stop"})).await;
@@ -1342,7 +1478,14 @@ impl Edge {
             }
             drop(d);
             if let Some(ms) = cut_ms {
-                tracing::info!(cut_ms = ms, "edge: начало команды (хвост слова)");
+                tracing::info!(
+                    cut_ms = ms,
+                    "{}",
+                    crate::tr!(
+                        "edge: начало команды (хвост слова)",
+                        "edge: command start (wake word tail)"
+                    )
+                );
             }
             if lock_beam {
                 tracing::info!(rms = l, "edge: beam_lock");

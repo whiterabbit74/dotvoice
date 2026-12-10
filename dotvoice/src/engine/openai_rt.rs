@@ -82,7 +82,10 @@ pub fn ws_url(base: &str, model: &str) -> Result<String> {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '-'))
     {
-        anyhow::bail!("OpenAI Realtime: недопустимая модель {model:?}");
+        anyhow::bail!(crate::tr!(
+            "OpenAI Realtime: недопустимая модель {model:?}",
+            "OpenAI Realtime: invalid model {model:?}"
+        ));
     }
     Ok(format!("{base}?model={model}"))
 }
@@ -101,8 +104,11 @@ pub async fn run(cfg: Arc<RealtimeConfig>, params: CallParams, io: &mut EngineIo
         tokio_tungstenite::connect_async(req),
     )
     .await
-    .context("realtime: таймаут подключения")?
-    .context("realtime: подключение")?;
+    .context(crate::trs!(
+        "realtime: таймаут подключения",
+        "realtime: connection timeout"
+    ))?
+    .context(crate::trs!("realtime: подключение", "realtime: connect"))?;
     let (mut sink, mut src) = ws.split();
 
     let voice = params
@@ -269,8 +275,11 @@ pub async fn run(cfg: Arc<RealtimeConfig>, params: CallParams, io: &mut EngineIo
     if over.is_some() {
         rt.notify(
             "budget",
-            "Колонка: лимит трат",
-            "Лимит трат на платные API исчерпан.",
+            &crate::tr!("Колонка: лимит трат", "Speaker: spending limit"),
+            &crate::tr!(
+                "Лимит трат на платные API исчерпан.",
+                "The spending limit for paid APIs is reached."
+            ),
         );
     }
     let _ = io.evt_tx.send(ServerMsg::End { reason: end_reason }).await;

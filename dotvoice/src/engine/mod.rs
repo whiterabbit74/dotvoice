@@ -96,9 +96,15 @@ impl Engine {
                     .chatgpt
                     .auth_file
                     .clone()
-                    .ok_or_else(|| anyhow::anyhow!("[chatgpt] auth_file не задан"))?;
+                    .ok_or_else(|| anyhow::anyhow!(crate::tr!(
+                        "[chatgpt] auth_file не задан",
+                        "[chatgpt] auth_file is not set"
+                    )))?;
                 if kind == EngineKind::ChatgptDot && c.chatgpt.dot_id.is_none() {
-                    anyhow::bail!("[chatgpt] dot_id не задан");
+                    anyhow::bail!(crate::tr!(
+                        "[chatgpt] dot_id не задан",
+                        "[chatgpt] dot_id is not set"
+                    ));
                 }
                 // Проверяем файл сразу, чтобы не узнать об ошибке на первом звонке.
                 crate::auth::Auth::load(c.chatgpt.auth_kind, &auth_path)?;
@@ -224,6 +230,7 @@ pub fn is_quota_error(msg: &str) -> bool {
         "rate_limit",
         "resource_exhausted",
         "лимит трат",
+        "spending limit",
     ]
     .iter()
     .any(|k| m.contains(k))
@@ -255,7 +262,7 @@ pub async fn run_call(params: CallParams, mut io: EngineIo) {
     let chain = rt.chain_slots(primary);
     let budget_hit = rt.budget.exceeded();
     let mut tried_any = false;
-    let mut last_err = String::from("нет движков");
+    let mut last_err = crate::tr!("нет движков", "no engines");
     // Последний упавший успел поговорить: тогда «ничего не работает» не говорим.
     let mut talked = false;
 
@@ -267,18 +274,26 @@ pub async fn run_call(params: CallParams, mut io: EngineIo) {
         if budget_hit.is_some() && rt.budget.is_paid(kind, &rt.cfg) {
             tracing::info!(
                 engine = kind.as_str(),
-                "лимит трат: платный движок пропущен"
+                "{}",
+                crate::tr!(
+                    "лимит трат: платный движок пропущен",
+                    "spending limit: paid engine skipped"
+                )
             );
             if prev.is_none() {
                 prev = Some(slot);
-                last_err = "лимит трат".into();
+                last_err = crate::tr!("лимит трат", "spending limit");
             }
             continue;
         }
         let engine = match rt.engine_for(slot) {
             Ok(e) => e,
             Err(e) => {
-                tracing::warn!(engine = kind.as_str(), "движок не собирается: {e:#}");
+                tracing::warn!(
+                    engine = kind.as_str(),
+                    "{}",
+                    crate::tr!("движок не собирается: {e:#}", "the engine does not build: {e:#}")
+                );
                 last_err = format!("{e:#}");
                 rt.log_error(&rt.slot_label(slot), &last_err);
                 rt.mark_down_slot(slot, &last_err);
@@ -341,12 +356,23 @@ pub async fn run_call(params: CallParams, mut io: EngineIo) {
                     // Трубку положили, пока движок поднимался: это не сбой
                     // движка — не помечать упавшим, не слать уведомление и не
                     // говорить «не получилось».
-                    tracing::info!(engine = kind.as_str(), "движок остановлен вместе со звонком: {e:#}");
+                    tracing::info!(
+                        engine = kind.as_str(),
+                        "{}",
+                        crate::tr!(
+                            "движок остановлен вместе со звонком: {e:#}",
+                            "the engine stopped together with the call: {e:#}"
+                        )
+                    );
                     talked = true;
                     break;
                 }
                 last_err = format!("{e:#}");
-                tracing::warn!(engine = kind.as_str(), "движок упал: {last_err}");
+                tracing::warn!(
+                    engine = kind.as_str(),
+                    "{}",
+                    crate::tr!("движок упал: {last_err}", "the engine failed: {last_err}")
+                );
                 rt.log_error(&rt.slot_label(slot), &last_err);
                 // Посреди разговора на запасную — только если ход так и не
                 // удался (Failover) или кончился лимит у провайдера.
@@ -358,8 +384,13 @@ pub async fn run_call(params: CallParams, mut io: EngineIo) {
                     prev = Some(slot);
                     rt.notify(
                         &format!("down:{}", kind.as_str()),
-                        "Колонка: движок недоступен",
-                        &format!("{} не отвечает: {}", kind.as_str(), short(&last_err)),
+                        &crate::tr!("Колонка: движок недоступен", "Speaker: engine unavailable"),
+                        &crate::tr!(
+                            "{} не отвечает: {}",
+                            "{} is not answering: {}",
+                            kind.as_str(),
+                            short(&last_err)
+                        ),
                     );
                 }
                 let _ = real_evt
@@ -378,8 +409,11 @@ pub async fn run_call(params: CallParams, mut io: EngineIo) {
         notice::say(&rt, Notice::Budget, &lang, &io.spk_tx).await;
         rt.notify(
             "budget",
-            "Колонка: лимит трат",
-            "Лимит трат на платные API исчерпан.",
+            &crate::tr!("Колонка: лимит трат", "Speaker: spending limit"),
+            &crate::tr!(
+                "Лимит трат на платные API исчерпан.",
+                "The spending limit for paid APIs is reached."
+            ),
         );
         "budget"
     } else {

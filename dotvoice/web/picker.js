@@ -66,12 +66,12 @@ function picker(opts) {
   }
 
   function defaultLabel() {
-    if (cur.defaultName) return "По умолчанию — " + cur.defaultName;
+    if (cur.defaultName) return $t("По умолчанию — ") + cur.defaultName;
     if (cur.defaultId) {
       const it = findItem(cur.defaultId);
-      return "По умолчанию — " + (it ? it.name : cur.defaultId);
+      return $t("По умолчанию — ") + (it ? it.name : cur.defaultId);
     }
-    return "По умолчанию";
+    return $t("По умолчанию");
   }
 
   function renderTrigger() {
@@ -98,8 +98,8 @@ function picker(opts) {
       btnSub.hidden = true;
       if (!cur.loading && !cur.error && (cur.items || []).length > 0) {
         unknownWarn.textContent = opts.kind === "voice"
-          ? "Этого голоса нет в списке. Сохранить всё равно можно."
-          : "Этой модели нет в списке вашего ключа. Сохранить всё равно можно.";
+          ? $t("Этого голоса нет в списке. Сохранить всё равно можно.")
+          : $t("Этой модели нет в списке вашего ключа. Сохранить всё равно можно.");
         unknownWarn.hidden = false;
       } else {
         unknownWarn.hidden = true;
@@ -190,7 +190,7 @@ function picker(opts) {
     if (rowSpec.item && opts.onPreview && rowSpec.item.preview !== "none") {
       const pbtn = el("button", "▶", "pk-play");
       pbtn.type = "button";
-      pbtn.setAttribute("aria-label", "Прослушать " + (rowSpec.item.name || rowSpec.item.id));
+      pbtn.setAttribute("aria-label", $t("Прослушать ") + (rowSpec.item.name || rowSpec.item.id));
       pbtn.onclick = (e) => {
         e.stopPropagation();
         opts.onPreview(rowSpec.item, pbtn);
@@ -224,16 +224,16 @@ function picker(opts) {
     }
 
     if (cur.loading) {
-      listBox.append(el("div", "Загружаю…", "pk-state"));
+      listBox.append(el("div", $t("Загружаю…"), "pk-state"));
       for (let i = 0; i < 3; i++) listBox.append(el("div", "", "pk-skel"));
       return;
     }
 
     if (cur.error && !(cur.items || []).length) {
       const errBox = el("div", undefined, "pk-state");
-      errBox.append(el("p", "Список не загрузился: " + cur.error, "warnline"));
+      errBox.append(el("p", $t("Список не загрузился: ") + cur.error, "warnline"));
       if (opts.onRetry) {
-        const retry = el("button", "Повторить", "secondary");
+        const retry = el("button", $t("Повторить"), "secondary");
         retry.type = "button";
         retry.onclick = () => opts.onRetry();
         errBox.append(retry);
@@ -244,7 +244,7 @@ function picker(opts) {
     const q = query.trim().toLowerCase();
     const allowDefault = opts.allowDefault !== false;
 
-    if (allowDefault && (!q || "по умолчанию".includes(q))) {
+    if (allowDefault && (!q || $t("по умолчанию").includes(q))) {
       const idx = visibleOpts.length;
       const r = makeRow({
         value: null,
@@ -272,10 +272,10 @@ function picker(opts) {
       arr.forEach((it) => {
         const idx = visibleOpts.length;
         const badges = [];
-        if (it.new) badges.push(["новая", "new"]);
-        if (it.recommended) badges.push(["рекомендуем", "rec"]);
-        if (it.deprecated) badges.push(["устарела", "dep"]);
-        if (it.access === false) badges.push(["нужен доступ", "acc"]);
+        if (it.new) badges.push([$t("новая"), "new"]);
+        if (it.recommended) badges.push([$t("рекомендуем"), "rec"]);
+        if (it.deprecated) badges.push([$t("устарела"), "dep"]);
+        if (it.access === false) badges.push([$t("нужен доступ"), "acc"]);
         const subParts = [];
         if (it.id && it.id !== it.name) subParts.push(it.id);
         if (it.labels && it.labels.length) subParts.push(it.labels.join(" · "));
@@ -293,13 +293,13 @@ function picker(opts) {
       });
     }
 
-    if (rec.length) addGroup("Рекомендуем", rec);
+    if (rec.length) addGroup($t("Рекомендуем"), rec);
     if (rest.length) {
-      const restTitle = opts.allGroupTitle || (opts.kind === "voice" ? "Все голоса" : "Все модели вашего ключа");
+      const restTitle = opts.allGroupTitle || (opts.kind === "voice" ? $t("Все голоса") : $t("Все модели вашего ключа"));
       addGroup(rec.length || dep.length ? restTitle : "", rest);
     }
     if (dep.length) {
-      const depBtn = el("button", (showDeprecated ? "▾ " : "▸ ") + "Устаревшие (" + dep.length + ")", "pk-dep-toggle");
+      const depBtn = el("button", (showDeprecated ? "▾ " : "▸ ") + $t("Устаревшие (") + dep.length + ")", "pk-dep-toggle");
       depBtn.type = "button";
       depBtn.onclick = () => {
         showDeprecated = !showDeprecated;
@@ -310,13 +310,13 @@ function picker(opts) {
     }
 
     if (!filtered.length && q) {
-      listBox.append(el("div", "Ничего не нашлось", "pk-state muted"));
+      listBox.append(el("div", $t("Ничего не нашлось"), "pk-state muted"));
     }
 
     // Ввод ID вручную
     const manWrap = el("div", undefined, "pk-manual");
     if (!manualOpen) {
-      const mBtn = el("button", "Ввести id вручную…", "ghost pk-manual-btn");
+      const mBtn = el("button", $t("Ввести id вручную…"), "ghost pk-manual-btn");
       mBtn.type = "button";
       mBtn.onclick = () => {
         manualOpen = true;
@@ -330,7 +330,7 @@ function picker(opts) {
       const mi = el("input");
       mi.type = "text";
       mi.value = cur.value || "";
-      mi.placeholder = opts.emptyManualHint || "Введите id";
+      mi.placeholder = opts.emptyManualHint || $t("Введите id");
       mi.autocomplete = "off";
       mi.spellcheck = false;
       manualWarnEl = el("p", "", "hint warnline");
@@ -339,8 +339,8 @@ function picker(opts) {
         const v = mi.value.trim();
         const missing = v && (cur.items || []).length > 0 && !findItem(v);
         manualWarnEl.textContent = opts.kind === "voice"
-          ? "Этого голоса нет в списке. Сохранить всё равно можно."
-          : "Этой модели нет в списке вашего ключа. Сохранить всё равно можно.";
+          ? $t("Этого голоса нет в списке. Сохранить всё равно можно.")
+          : $t("Этой модели нет в списке вашего ключа. Сохранить всё равно можно.");
         manualWarnEl.hidden = !missing;
       };
       mi.oninput = checkManual;
@@ -350,7 +350,7 @@ function picker(opts) {
           pickValue(mi.value.trim() || null);
         }
       };
-      const ok = el("button", "Применить");
+      const ok = el("button", $t("Применить"));
       ok.type = "button";
       ok.onclick = () => pickValue(mi.value.trim() || null);
       row.append(mi, ok);
@@ -385,7 +385,7 @@ function picker(opts) {
 
       const head = el("div", undefined, "pk-sheet-head");
       const handle = el("span", "", "pk-handle");
-      const done = el("button", "Готово", "ghost pk-done");
+      const done = el("button", $t("Готово"), "ghost pk-done");
       done.type = "button";
       done.onclick = () => close(true);
       head.append(handle, done);
@@ -404,7 +404,7 @@ function picker(opts) {
     const searchWrap = el("div", undefined, "pk-search-wrap");
     searchEl = el("input", undefined, "pk-search");
     searchEl.type = "search";
-    searchEl.placeholder = opts.kind === "voice" ? "Поиск голоса…" : "Поиск модели…";
+    searchEl.placeholder = opts.kind === "voice" ? $t("Поиск голоса…") : $t("Поиск модели…");
     searchEl.autocomplete = "off";
     searchEl.spellcheck = false;
     searchEl.setAttribute("aria-label", searchEl.placeholder);

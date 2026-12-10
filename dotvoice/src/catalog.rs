@@ -551,7 +551,10 @@ fn openrouter_base_and_key(cfg: &Config, part: &str) -> (String, String) {
 /// Получить список моделей для пары `(part, provider)` с кэшем 10 минут и откатом на встроенную таблицу.
 pub async fn list_models(cfg: &Config, part: &str, provider: &str) -> Result<ModelsResponse> {
     if !matches!(part, "voice" | "stt" | "llm" | "tts") {
-        bail!("неизвестная часть {part}");
+        bail!(crate::tr!(
+            "неизвестная часть {part}",
+            "unknown part {part}"
+        ));
     }
     let def = default_model_for(cfg, part, provider);
 
@@ -579,7 +582,10 @@ pub async fn list_models(cfg: &Config, part: &str, provider: &str) -> Result<Mod
         ("tts", "elevenlabs") => elevenlabs_base_and_key(cfg).0,
         (_, "openrouter") => openrouter_base_and_key(cfg, part).0,
         (_, "openai") | ("voice", "openai_realtime") => openai_base_and_key(cfg, part).0,
-        _ => bail!("неизвестный сервис {provider} для {part}"),
+        _ => bail!(crate::tr!(
+            "неизвестный сервис {provider} для {part}",
+            "unknown service {provider} for {part}"
+        )),
     };
     let cache_key = format!("{part}:{provider}:{base_tag}");
     if let Some((at, resp)) = cache_store().lock().unwrap().get(&cache_key)
@@ -621,7 +627,9 @@ async fn fetch_models_api(cfg: &Config, part: &str, provider: &str) -> Result<Ve
     match (part, provider) {
         ("llm", "anthropic") => {
             let (base, key_env) = anthropic_base_and_key(cfg);
-            let key = secret_opt(&key_env).ok_or_else(|| anyhow::anyhow!("нет ключа {key_env}"))?;
+            let key = secret_opt(&key_env).ok_or_else(|| {
+                anyhow::anyhow!(crate::tr!("нет ключа {key_env}", "no key {key_env}"))
+            })?;
             let r = http
                 .get(format!("{base}/models?limit=1000"))
                 .header("x-api-key", key)
@@ -636,7 +644,9 @@ async fn fetch_models_api(cfg: &Config, part: &str, provider: &str) -> Result<Ve
         }
         ("voice", "openai_realtime") | ("llm" | "stt" | "tts", "openai") => {
             let (base, key_env) = openai_base_and_key(cfg, part);
-            let key = secret_opt(&key_env).ok_or_else(|| anyhow::anyhow!("нет ключа {key_env}"))?;
+            let key = secret_opt(&key_env).ok_or_else(|| {
+                anyhow::anyhow!(crate::tr!("нет ключа {key_env}", "no key {key_env}"))
+            })?;
             let r = http
                 .get(format!("{base}/models"))
                 .bearer_auth(key)
@@ -651,7 +661,9 @@ async fn fetch_models_api(cfg: &Config, part: &str, provider: &str) -> Result<Ve
         }
         ("voice", "gemini_live") => {
             let key_env = &cfg.gemini_live.api_key_env;
-            let key = secret_opt(key_env).ok_or_else(|| anyhow::anyhow!("нет ключа {key_env}"))?;
+            let key = secret_opt(key_env).ok_or_else(|| {
+                anyhow::anyhow!(crate::tr!("нет ключа {key_env}", "no key {key_env}"))
+            })?;
             let base = cfg.gemini_live.api_base.trim_end_matches('/');
             let mut all = Vec::new();
             let mut page_token: Option<String> = None;
@@ -692,7 +704,9 @@ async fn fetch_models_api(cfg: &Config, part: &str, provider: &str) -> Result<Ve
         }
         ("tts", "elevenlabs") => {
             let (base, key_env) = elevenlabs_base_and_key(cfg);
-            let key = secret_opt(&key_env).ok_or_else(|| anyhow::anyhow!("нет ключа {key_env}"))?;
+            let key = secret_opt(&key_env).ok_or_else(|| {
+                anyhow::anyhow!(crate::tr!("нет ключа {key_env}", "no key {key_env}"))
+            })?;
             let r = http
                 .get(format!("{base}/v1/models"))
                 .header("xi-api-key", key)
@@ -743,7 +757,10 @@ async fn fetch_models_api(cfg: &Config, part: &str, provider: &str) -> Result<Ve
             let v: Value = r.json().await?;
             Ok(parse_openrouter_tts_models(&v))
         }
-        _ => bail!("неизвестный сервис {provider} для {part}"),
+        _ => bail!(crate::tr!(
+            "неизвестный сервис {provider} для {part}",
+            "unknown service {provider} for {part}"
+        )),
     }
 }
 
@@ -1315,7 +1332,10 @@ pub async fn list_voices(
     search: Option<&str>,
 ) -> Result<VoicesResponse> {
     if !matches!(part, "voice" | "tts") {
-        bail!("голоса бывают только у voice или tts");
+        bail!(crate::tr!(
+            "голоса бывают только у voice или tts",
+            "only voice and tts have voices"
+        ));
     }
     match (part, provider) {
         ("voice", "chatgpt") | ("voice", "chatgpt_dot") => Ok(chatgpt_voices()),
@@ -1345,7 +1365,7 @@ pub async fn list_voices(
                 return Ok(VoicesResponse {
                     voices: gemini_builtin_voices(),
                     note: None,
-                    error: Some(format!("нет ключа {key_env}")),
+                    error: Some(crate::tr!("нет ключа {key_env}", "no key {key_env}")),
                 });
             };
             match crate::engine::gemini::list_voices(&cfg.gemini_live, &key).await {
@@ -1395,7 +1415,7 @@ pub async fn list_voices(
                 return Ok(VoicesResponse {
                     voices: vec![],
                     note: None,
-                    error: Some(format!("нет ключа {key_env}")),
+                    error: Some(crate::tr!("нет ключа {key_env}", "no key {key_env}")),
                 });
             };
             let http = reqwest::Client::builder()
@@ -1447,14 +1467,23 @@ pub async fn list_voices(
                 error: None,
             })
         }
-        _ => bail!("неизвестный сервис {provider} для {part}"),
+        _ => bail!(crate::tr!(
+            "неизвестный сервис {provider} для {part}",
+            "unknown service {provider} for {part}"
+        )),
     }
 }
 
 
 // ---------------- прослушивание голоса (W5) ----------------
 
-const DEFAULT_PREVIEW_TEXT: &str = "Привет! Я твой голосовой ассистент. Так я буду звучать.";
+/// Фраза образца голоса, если страница не прислала свою.
+fn default_preview_text() -> String {
+    crate::tr!(
+        "Привет! Я твой голосовой ассистент. Так я буду звучать.",
+        "Hi! I'm your voice assistant. This is how I'll sound."
+    )
+}
 const MAX_PREVIEW_FILES: usize = 200;
 const PREVIEW_COOLDOWN: Duration = Duration::from_secs(2);
 
@@ -1515,9 +1544,10 @@ fn check_rate_limit() -> Result<(), PreviewError> {
     if let Some(last) = *g
         && last.elapsed() < PREVIEW_COOLDOWN
     {
-        return Err(PreviewError::TooManyRequests(
-            "слишком часто: подождите пару секунд".into(),
-        ));
+        return Err(PreviewError::TooManyRequests(crate::tr!(
+            "слишком часто: подождите пару секунд",
+            "too often: wait a couple of seconds"
+        )));
     }
     *g = Some(Instant::now());
     Ok(())
@@ -1637,9 +1667,10 @@ fn validate_elevenlabs_preview_url(voice_id: &str, requested: Option<&str>) -> R
         if known.as_deref() == Some(req) {
             return Ok(Some(req.to_string()));
         }
-        return Err(PreviewError::BadRequest(
-            "URL образца не из списка голосов ElevenLabs".into(),
-        ));
+        return Err(PreviewError::BadRequest(crate::tr!(
+            "URL образца не из списка голосов ElevenLabs",
+            "the sample URL is not from the ElevenLabs voice list"
+        )));
     }
     Ok(known)
 }
@@ -1649,7 +1680,10 @@ pub async fn preview_voice(
     req: PreviewRequest,
 ) -> Result<PreviewAudio, PreviewError> {
     if !matches!(req.part.as_str(), "tts" | "voice") {
-        return Err(PreviewError::BadRequest("part: tts или voice".into()));
+        return Err(PreviewError::BadRequest(crate::tr!(
+            "part: tts или voice",
+            "part: tts or voice"
+        )));
     }
     let custom_text = req
         .text
@@ -1657,26 +1691,30 @@ pub async fn preview_voice(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|s| s.chars().take(200).collect::<String>());
-    let text = custom_text
-        .clone()
-        .unwrap_or_else(|| DEFAULT_PREVIEW_TEXT.to_string());
+    let text = custom_text.clone().unwrap_or_else(default_preview_text);
     let settings = req.settings.clone().unwrap_or_default();
     let voice = req.voice.as_deref().unwrap_or("").trim().to_string();
     let model = req.model.as_deref().unwrap_or("").trim().to_string();
 
     if req.provider == "chatgpt" || req.provider == "chatgpt_dot" {
-        return Err(PreviewError::BadRequest(
-            "Прослушать голоса ChatGPT можно только в приложении ChatGPT".into(),
-        ));
+        return Err(PreviewError::BadRequest(crate::tr!(
+            "Прослушать голоса ChatGPT можно только в приложении ChatGPT",
+            "ChatGPT voices can only be heard in the ChatGPT app"
+        )));
     }
 
     // Проверка чужого preview_url до кэша и лимита.
     let el_url = if req.part == "tts" && req.provider == "elevenlabs" {
         validate_elevenlabs_preview_url(&voice, req.preview_url.as_deref())?
-    } else if req.preview_url.as_deref().is_some_and(|s| !s.trim().is_empty()) {
-        return Err(PreviewError::BadRequest(
-            "preview_url поддерживается только для ElevenLabs".into(),
-        ));
+    } else if req
+        .preview_url
+        .as_deref()
+        .is_some_and(|s| !s.trim().is_empty())
+    {
+        return Err(PreviewError::BadRequest(crate::tr!(
+            "preview_url поддерживается только для ElevenLabs",
+            "preview_url works only for ElevenLabs"
+        )));
     } else {
         None
     };
@@ -1747,8 +1785,9 @@ pub async fn preview_voice(
             "gemini_live" => preview_gemini_live(rt, &model, &voice, &text).await?,
             "openai_realtime" => preview_openai_realtime(rt, &model, &voice, &text).await?,
             other => {
-                return Err(PreviewError::BadRequest(format!(
-                    "прослушивание не поддерживается для {other}"
+                return Err(PreviewError::BadRequest(crate::tr!(
+                    "прослушивание не поддерживается для {other}",
+                    "listening is not supported for {other}"
                 )));
             }
         }
@@ -1814,7 +1853,10 @@ async fn preview_tts_synth(
     let pcm48 = collect.await.unwrap_or_default();
     res.map_err(|e| PreviewError::Upstream(format!("{e:#}")))?;
     if pcm48.is_empty() {
-        return Err(PreviewError::Upstream("провайдер вернул пустой звук".into()));
+        return Err(PreviewError::Upstream(crate::tr!(
+            "провайдер вернул пустой звук",
+            "the provider returned empty sound"
+        )));
     }
     rt.budget.charge_use(crate::budget::Use::Tts {
         service: crate::budget::svc(&c.pipeline.tts.provider),
@@ -1854,13 +1896,26 @@ async fn preview_gemini_live(
         tokio_tungstenite::connect_async(&ws_url),
     )
     .await
-    .map_err(|_| PreviewError::Upstream("Gemini Live: таймаут подключения".into()))?
-    .map_err(|e| PreviewError::Upstream(format!("Gemini Live: {}", e.to_string().replace(&key, "***"))))?;
+    .map_err(|_| {
+        PreviewError::Upstream(crate::tr!(
+            "Gemini Live: таймаут подключения",
+            "Gemini Live: connection timeout"
+        ))
+    })?
+    .map_err(|e| {
+        PreviewError::Upstream(format!(
+            "Gemini Live: {}",
+            e.to_string().replace(&key, "***")
+        ))
+    })?;
 
     let setup = crate::engine::gemini::setup_message(
         &s,
         &chosen_model,
-        "Повтори фразу пользователя слово в слово, без добавлений.",
+        &crate::tr!(
+            "Повтори фразу пользователя слово в слово, без добавлений.",
+            "Repeat the user's phrase word for word, adding nothing."
+        ),
         s.voice.as_deref(),
         Vec::new(),
     );
@@ -1873,13 +1928,22 @@ async fn preview_gemini_live(
     loop {
         let rem = deadline.saturating_duration_since(Instant::now());
         if rem.is_zero() {
-            return Err(PreviewError::Upstream("Gemini Live: нет setupComplete".into()));
+            return Err(PreviewError::Upstream(crate::tr!(
+                "Gemini Live: нет setupComplete",
+                "Gemini Live: no setupComplete"
+            )));
         }
-        let msg = tokio::time::timeout(rem, ws.next())
-            .await
-            .map_err(|_| PreviewError::Upstream("Gemini Live: таймаут setup".into()))?;
+        let msg = tokio::time::timeout(rem, ws.next()).await.map_err(|_| {
+            PreviewError::Upstream(crate::tr!(
+                "Gemini Live: таймаут setup",
+                "Gemini Live: setup timeout"
+            ))
+        })?;
         let Some(Ok(m)) = msg else {
-            return Err(PreviewError::Upstream("Gemini Live закрыл соединение".into()));
+            return Err(PreviewError::Upstream(crate::tr!(
+                "Gemini Live закрыл соединение",
+                "Gemini Live closed the connection"
+            )));
         };
         let txt = match m {
             Message::Text(t) => t.to_string(),
@@ -1897,7 +1961,10 @@ async fn preview_gemini_live(
         }
     }
 
-    let prompt = format!("Повтори слово в слово: {text}");
+    let prompt = crate::tr!(
+        "Повтори слово в слово: {text}",
+        "Repeat word for word: {text}"
+    );
     let client_content = serde_json::json!({
         "clientContent": {
             "turns": [{"role": "user", "parts": [{"text": prompt}]}],
@@ -1933,7 +2000,10 @@ async fn preview_gemini_live(
     }
     let _ = ws.close(None).await;
     if pcm24.is_empty() {
-        return Err(PreviewError::Upstream("Gemini Live не прислал звук".into()));
+        return Err(PreviewError::Upstream(crate::tr!(
+            "Gemini Live не прислал звук",
+            "Gemini Live sent no sound"
+        )));
     }
     rt.budget.charge_use(crate::budget::Use::Tts {
         service: "google".into(),
@@ -1973,7 +2043,12 @@ async fn preview_openai_realtime(
         tokio_tungstenite::connect_async(req),
     )
     .await
-    .map_err(|_| PreviewError::Upstream("OpenAI Realtime: таймаут подключения".into()))?
+    .map_err(|_| {
+        PreviewError::Upstream(crate::tr!(
+            "OpenAI Realtime: таймаут подключения",
+            "OpenAI Realtime: connection timeout"
+        ))
+    })?
     .map_err(|e| PreviewError::Upstream(format!("OpenAI Realtime: {e}")))?;
 
     let upd = serde_json::json!({
@@ -1992,7 +2067,7 @@ async fn preview_openai_realtime(
         "item": {
             "type": "message",
             "role": "user",
-            "content": [{"type": "input_text", "text": format!("Повтори слово в слово: {text}")}]
+            "content": [{"type": "input_text", "text": crate::tr!("Повтори слово в слово: {text}", "Repeat word for word: {text}")}]
         }
     });
     ws.send(Message::text(item.to_string()))
@@ -2025,7 +2100,7 @@ async fn preview_openai_realtime(
             }
             "response.done" => break,
             "error" => {
-                let em = ev["error"]["message"].as_str().unwrap_or("ошибка");
+                let em = ev["error"]["message"].as_str().unwrap_or("error");
                 return Err(PreviewError::Upstream(format!("OpenAI Realtime: {em}")));
             }
             _ => {}
@@ -2033,7 +2108,10 @@ async fn preview_openai_realtime(
     }
     let _ = ws.close(None).await;
     if pcm24.is_empty() {
-        return Err(PreviewError::Upstream("OpenAI Realtime не прислал звук".into()));
+        return Err(PreviewError::Upstream(crate::tr!(
+            "OpenAI Realtime не прислал звук",
+            "OpenAI Realtime sent no sound"
+        )));
     }
     rt.budget.charge_use(crate::budget::Use::Tts {
         service: "openai".into(),

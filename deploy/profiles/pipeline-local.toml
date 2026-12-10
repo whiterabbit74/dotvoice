@@ -1,6 +1,6 @@
-# Всё локально, без облака: OpenAI-совместимые серверы в домашней сети
-# (например faster-whisper-server, Ollama, Kokoro-FastAPI). Ключи не нужны,
-# но переменная должна быть задана: LOCAL_KEY=none.
+# Everything local, no cloud: OpenAI-compatible servers on your home network
+# (for example faster-whisper-server, Ollama, Kokoro-FastAPI). No keys needed,
+# but the variable must be set: LOCAL_KEY=none.
 engine = "pipeline"
 [pipeline.stt]
 provider = "openai"
@@ -19,4 +19,4 @@ model = "kokoro"
 voice = "af_heart"
 api_key_env = "LOCAL_KEY"
 sample_rate = 24000
-format = "wav"          # Kokoro-FastAPI: wav надёжнее, частота берётся из файла
+format = "wav"          # Kokoro-FastAPI: wav is more reliable, the rate comes from the file

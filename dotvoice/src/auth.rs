@@ -107,14 +107,24 @@ const CODEX_UA: &str = "Codex Desktop/26.429.30905 (Mac OS 15.5.0; arm64)";
 
 impl Auth {
     pub fn load(kind: AuthKind, path: &Path) -> Result<Self> {
-        let raw = std::fs::read_to_string(path)
-            .with_context(|| format!("не читается файл доступа {}", path.display()))?;
+        let raw = std::fs::read_to_string(path).with_context(|| {
+            crate::tr!(
+                "не читается файл доступа {}",
+                "cannot read the access file {}",
+                path.display()
+            )
+        })?;
         match kind {
             AuthKind::Web => {
-                let s: WebSession =
-                    serde_json::from_str(&raw).context("web-session.json: не JSON нужного вида")?;
+                let s: WebSession = serde_json::from_str(&raw).context(crate::trs!(
+                    "web-session.json: не JSON нужного вида",
+                    "web-session.json: not JSON of the expected shape"
+                ))?;
                 if s.access_token.is_empty() {
-                    bail!("web-session.json: пустой access_token");
+                    bail!(crate::tr!(
+                        "web-session.json: пустой access_token",
+                        "web-session.json: empty access_token"
+                    ));
                 }
                 Ok(Self {
                     kind,
@@ -127,14 +137,21 @@ impl Auth {
                 })
             }
             AuthKind::Codex => {
-                let f: CodexFile =
-                    serde_json::from_str(&raw).context("auth.json: не JSON нужного вида")?;
+                let f: CodexFile = serde_json::from_str(&raw).context(crate::trs!(
+                    "auth.json: не JSON нужного вида",
+                    "auth.json: not JSON of the expected shape"
+                ))?;
                 if let Some(mode) = &f.auth_mode
                     && mode != "chatgpt"
                 {
-                    bail!("auth.json: auth_mode={mode}, нужен вход через ChatGPT (codex login)");
+                    bail!(crate::tr!(
+                        "auth.json: auth_mode={mode}, нужен вход через ChatGPT (codex login)",
+                        "auth.json: auth_mode={mode}, sign-in through ChatGPT is needed (codex login)"
+                    ));
                 }
-                let t = f.tokens.ok_or_else(|| anyhow!("auth.json: нет tokens"))?;
+                let t = f.tokens.ok_or_else(|| {
+                    anyhow!(crate::tr!("auth.json: нет tokens", "auth.json: no tokens"))
+                })?;
                 Ok(Self {
                     kind,
                     access_token: t.access_token,
@@ -206,7 +223,10 @@ impl Auth {
 
     async fn refresh_codex(&mut self, http: &reqwest::Client, url: &str) -> Result<()> {
         let rt = self.refresh_token.clone().ok_or_else(|| {
-            anyhow!("в auth.json нет refresh_token: войдите заново (tools/chatgpt-login.sh)")
+            anyhow!(crate::tr!(
+                "в auth.json нет refresh_token: войдите заново (tools/chatgpt-login.sh)",
+                "auth.json has no refresh_token: sign in again (tools/chatgpt-login.sh)"
+            ))
         })?;
         let resp = http
             .post(url)
@@ -218,7 +238,10 @@ impl Auth {
             }))
             .send()
             .await
-            .context("запрос обновления токена ChatGPT")?;
+            .context(crate::trs!(
+                "запрос обновления токена ChatGPT",
+                "ChatGPT token refresh request"
+            ))?;
         let status = resp.status();
         if !status.is_success() {
             // В лог только код ошибки: тело не печатаем.
@@ -228,27 +251,30 @@ impl Auth {
                 .or_else(|| body.get("error"))
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
-            bail!(
-                "сессия ChatGPT не обновилась (HTTP {status} {code}): войдите заново (tools/chatgpt-login.sh)"
-            );
+            bail!(crate::tr!(
+                "сессия ChatGPT не обновилась (HTTP {status} {code}): войдите заново (tools/chatgpt-login.sh)",
+                "the ChatGPT session did not refresh (HTTP {status} {code}): sign in again (tools/chatgpt-login.sh)"
+            ));
         }
-        let r: CodexRefreshResponse = resp
-            .json()
-            .await
-            .context("ответ обновления токена не JSON")?;
-        let access = r
-            .access_token
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| anyhow!("в ответе обновления нет access_token"))?;
+        let r: CodexRefreshResponse = resp.json().await.context(crate::trs!(
+            "ответ обновления токена не JSON",
+            "the token refresh response is not JSON"
+        ))?;
+        let access = r.access_token.filter(|s| !s.is_empty()).ok_or_else(|| {
+            anyhow!(crate::tr!(
+                "в ответе обновления нет access_token",
+                "the refresh response has no access_token"
+            ))
+        })?;
         // Файл Codex CLI переписываем бережно: чужие поля остаются как были.
         let raw = std::fs::read_to_string(&self.path)
-            .with_context(|| format!("не читается {}", self.path.display()))?;
-        let mut file: serde_json::Value =
-            serde_json::from_str(&raw).context("auth.json: не JSON")?;
+            .with_context(|| crate::tr!("не читается {}", "cannot read {}", self.path.display()))?;
+        let mut file: serde_json::Value = serde_json::from_str(&raw)
+            .context(crate::trs!("auth.json: не JSON", "auth.json: not JSON"))?;
         let tokens = file
             .get_mut("tokens")
             .and_then(|t| t.as_object_mut())
-            .ok_or_else(|| anyhow!("auth.json: нет tokens"))?;
+            .ok_or_else(|| anyhow!(crate::tr!("auth.json: нет tokens", "auth.json: no tokens")))?;
         tokens.insert("access_token".into(), access.clone().into());
         if let Some(id) = r.id_token.filter(|s| !s.is_empty()) {
             tokens.insert("id_token".into(), id.into());
@@ -279,9 +305,15 @@ impl Auth {
         if let Some(c) = self.cookie_header() {
             req = req.header("Cookie", c);
         }
-        let resp = req.send().await.context("запрос /api/auth/session")?;
+        let resp = req.send().await.context(crate::trs!(
+            "запрос /api/auth/session",
+            "/api/auth/session request"
+        ))?;
         if resp.headers().contains_key("cf-mitigated") {
-            bail!("Cloudflare challenge на /api/auth/session: снимите сессию заново в браузере");
+            bail!(crate::tr!(
+                "Cloudflare challenge на /api/auth/session: снимите сессию заново в браузере",
+                "Cloudflare challenge on /api/auth/session: capture the session again in the browser"
+            ));
         }
         // Ротация cookie session-token: сохраняем новые значения.
         let mut rotated = BTreeMap::new();
@@ -296,15 +328,20 @@ impl Auth {
             }
         }
         let status = resp.status();
-        let body: serde_json::Value = resp
-            .json()
-            .await
-            .context("ответ /api/auth/session не JSON")?;
+        let body: serde_json::Value = resp.json().await.context(crate::trs!(
+            "ответ /api/auth/session не JSON",
+            "the /api/auth/session response is not JSON"
+        ))?;
         let token = body
             .get("accessToken")
             .and_then(|v| v.as_str())
             .filter(|s| !s.is_empty())
-            .ok_or_else(|| anyhow!("сессия не обновилась (HTTP {status}): нужен вход заново"))?;
+            .ok_or_else(|| {
+                anyhow!(crate::tr!(
+                    "сессия не обновилась (HTTP {status}): нужен вход заново",
+                    "the session did not refresh (HTTP {status}): sign in again"
+                ))
+            })?;
         self.access_token = token.to_string();
         if rotated.keys().any(|k| k.contains("session-token")) {
             self.cookies.retain(|k, _| !k.contains("session-token"));

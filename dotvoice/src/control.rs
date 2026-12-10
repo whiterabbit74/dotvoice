@@ -81,7 +81,14 @@ pub async fn accept_lan(
     match l.accept().await {
         Ok((s, peer)) if private_ip(peer.ip()) => Some((s, peer)),
         Ok((_, peer)) => {
-            tracing::warn!(%peer, "отказ: адрес не из локальной сети");
+            tracing::warn!(
+                %peer,
+                "{}",
+                crate::tr!(
+                    "отказ: адрес не из локальной сети",
+                    "refused: the address is not on the local network"
+                )
+            );
             None
         }
         Err(e) => {
@@ -221,6 +228,7 @@ pub fn router(rt: Arc<Runtime>, token: String) -> Router {
         .route("/", get(|| asset("index.html")))
         .route("/index.html", get(|| asset("index.html")))
         .route("/theme.js", get(|| asset("theme.js")))
+        .route("/i18n.js", get(|| asset("i18n.js")))
         .route("/app.js", get(|| asset("app.js")))
         .route("/picker.js", get(|| asset("picker.js")))
         .route("/voice.js", get(|| asset("voice.js")))
@@ -258,6 +266,11 @@ pub const ASSETS: &[(&str, &str, &[u8])] = &[
         "theme.js",
         "text/javascript; charset=utf-8",
         include_bytes!("../web/theme.js"),
+    ),
+    (
+        "i18n.js",
+        "text/javascript; charset=utf-8",
+        include_bytes!("../web/i18n.js"),
     ),
     (
         "music.js",
@@ -417,8 +430,9 @@ fn save_env_key(path: &FsPath, key: &str, value: &str) -> Result<()> {
     if let Some(dir) = path.parent()
         && !dir.as_os_str().is_empty()
     {
-        std::fs::create_dir_all(dir)
-            .with_context(|| format!("создание папки {}", dir.display()))?;
+        std::fs::create_dir_all(dir).with_context(|| {
+            crate::tr!("создание папки {}", "creating folder {}", dir.display())
+        })?;
     }
     let prefix = format!("{key}=");
     let commented = format!("# {key}=");
@@ -447,12 +461,13 @@ fn save_env_key(path: &FsPath, key: &str, value: &str) -> Result<()> {
         .truncate(true)
         .mode(0o600)
         .open(&tmp)
-        .with_context(|| format!("запись {}", tmp.display()))?;
+        .with_context(|| crate::tr!("запись {}", "writing {}", tmp.display()))?;
     f.write_all(body.as_bytes())?;
     f.sync_all()?;
     drop(f);
     std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
-    std::fs::rename(&tmp, path).with_context(|| format!("сохранение {}", path.display()))?;
+    std::fs::rename(&tmp, path)
+        .with_context(|| crate::tr!("сохранение {}", "saving {}", path.display()))?;
     Ok(())
 }
 
@@ -461,7 +476,10 @@ fn save_env_key(path: &FsPath, key: &str, value: &str) -> Result<()> {
 pub fn ensure_token(c: &ControlSection) -> Result<String> {
     if let Some(tok) = secret_opt(&c.token_env) {
         if tok.len() < 16 {
-            anyhow::bail!("[control] токен короче 16 символов");
+            anyhow::bail!(crate::tr!(
+                "[control] токен короче 16 символов",
+                "[control] the token is shorter than 16 characters"
+            ));
         }
         return Ok(tok);
     }
@@ -476,7 +494,11 @@ pub fn ensure_token(c: &ControlSection) -> Result<String> {
     tracing::info!(
         file = %env_path.display(),
         env = %c.token_env,
-        "управление: сгенерирован новый токен и сохранён с правами 600"
+        "{}",
+        crate::tr!(
+            "управление: сгенерирован новый токен и сохранён с правами 600",
+            "control: generated a new token and saved it with mode 600"
+        )
     );
     Ok(tok)
 }
@@ -524,13 +546,26 @@ pub async fn serve(rt: Arc<Runtime>) -> Result<()> {
     let c = &rt.cfg.control;
     let token = ensure_token(c)?;
     if let Err(e) = crate::keys::ensure_password(c) {
-        tracing::warn!("ключи: пароль раздела не создан: {e:#}");
+        tracing::warn!(
+            "{}",
+            crate::tr!(
+                "ключи: пароль раздела не создан: {e:#}",
+                "keys: the section password was not created: {e:#}"
+            )
+        );
     }
     let listener = tokio::net::TcpListener::bind(&c.listen)
         .await
         .with_context(|| format!("bind {}", c.listen))?;
     // В лог секрет не пишем; ссылку с #token= печатаем только в интерактивную консоль.
-    tracing::info!("управление: http://{}/ (страница), /api/status", c.listen);
+    tracing::info!(
+        "{}",
+        crate::tr!(
+            "управление: http://{}/ (страница), /api/status",
+            "control: http://{}/ (page), /api/status",
+            c.listen
+        )
+    );
     if std::io::stdout().is_terminal() {
         println!("{}", display_url(&c.listen, &token));
     }
@@ -637,7 +672,12 @@ async fn engine_set(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Response
     } else {
         match EngineKind::parse(name) {
             Some(k) => Some(k),
-            None => return bad(format!("неизвестный движок {name}")),
+            None => {
+                return bad(crate::tr!(
+                    "неизвестный движок {name}",
+                    "unknown engine {name}"
+                ));
+            }
         }
     };
     match ctx.rt.set_engine_override(kind) {
@@ -674,7 +714,10 @@ async fn timers_add(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Response
         let daily = body.get("daily").and_then(|v| v.as_bool()).unwrap_or(false);
         ctx.rt.timers.add_alarm(h, m, daily, device);
     } else {
-        return bad("нужно seconds от 1 до 604800 или time ЧЧ:ММ");
+        return bad(crate::tr!(
+            "нужно seconds от 1 до 604800 или time ЧЧ:ММ",
+            "need seconds from 1 to 604800 or time HH:MM"
+        ));
     }
     timers_get(State(ctx)).await.into_response()
 }
@@ -685,7 +728,7 @@ async fn timer_cancel(State(ctx): State<Ctx>, Path(id): Path<u64>) -> Response {
     } else {
         (
             StatusCode::NOT_FOUND,
-            Json(json!({"error": "нет такого таймера"})),
+            Json(json!({"error": crate::trs!("нет такого таймера", "no such timer")})),
         )
             .into_response()
     }
@@ -754,7 +797,10 @@ fn parse_tone(v: Option<&Value>) -> Result<Option<String>, Response> {
     if t.is_empty() || crate::notice::TONES.iter().any(|(id, _)| *id == t) {
         Ok(Some(t.to_string()))
     } else {
-        Err(bad(format!("неизвестная мелодия {t}")))
+        Err(bad(crate::tr!(
+            "неизвестная мелодия {t}",
+            "unknown tone {t}"
+        )))
     }
 }
 
@@ -768,13 +814,18 @@ async fn alarms_add(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Response
         .and_then(|v| v.as_str())
         .and_then(crate::intents::clock)
     else {
-        return bad("нужно time ЧЧ:ММ");
+        return bad(crate::tr!("нужно time ЧЧ:ММ", "need time HH:MM"));
     };
     let days = match body.get("days") {
         None => 0,
         Some(d) => match parse_days(d) {
             Some(d) => d,
-            None => return bad("days: 0..127 или список дней 0..6"),
+            None => {
+                return bad(crate::tr!(
+                    "days: 0..127 или список дней 0..6",
+                    "days: 0..127 or a list of days 0..6"
+                ));
+            }
         },
     };
     let tone = match parse_tone(body.get("tone")) {
@@ -801,13 +852,18 @@ async fn alarm_update(
     if let Some(t) = body.get("time") {
         match t.as_str().and_then(crate::intents::clock) {
             Some((h, m)) => (p.hour, p.minute) = (Some(h), Some(m)),
-            None => return bad("нужно time ЧЧ:ММ"),
+            None => return bad(crate::tr!("нужно time ЧЧ:ММ", "need time HH:MM")),
         }
     }
     if let Some(d) = body.get("days") {
         match parse_days(d) {
             Some(d) => p.days = Some(d),
-            None => return bad("days: 0..127 или список дней 0..6"),
+            None => {
+                return bad(crate::tr!(
+                    "days: 0..127 или список дней 0..6",
+                    "days: 0..127 or a list of days 0..6"
+                ));
+            }
         }
     }
     p.tone = match parse_tone(body.get("tone")) {
@@ -820,7 +876,7 @@ async fn alarm_update(
         Some(_) => Json(alarms_json(&ctx.rt)).into_response(),
         None => (
             StatusCode::NOT_FOUND,
-            Json(json!({"error": "нет такого будильника"})),
+            Json(json!({"error": crate::trs!("нет такого будильника", "no such alarm")})),
         )
             .into_response(),
     }
@@ -865,7 +921,10 @@ async fn spotify_track(rt: &Runtime) -> Option<String> {
         Ok(Ok(Some(n))) => Some(format!("{} — {}", n.artist, n.title)),
         Ok(Ok(None)) => None,
         Ok(Err(e)) => {
-            tracing::debug!("spotify: что играет: {e:#}");
+            tracing::debug!(
+                "{}",
+                crate::tr!("spotify: что играет: {e:#}", "spotify: now playing: {e:#}")
+            );
             None
         }
         Err(_) => None,
@@ -887,7 +946,12 @@ async fn volume(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Response {
         (Some(l), _) => (Some((l / 10.0).clamp(0.0, 1.0) as f32), 0),
         (None, Some("up")) => (None, 1),
         (None, Some("down")) => (None, -1),
-        _ => return bad("нужно level 0..10 или change up|down"),
+        _ => {
+            return bad(crate::tr!(
+                "нужно level 0..10 или change up|down",
+                "need level 0..10 or change up|down"
+            ));
+        }
     };
     // Чужой device_id edge молча пропустил бы, а страница показала бы успех.
     let known = ctx.rt.edge_device.lock().unwrap().clone();
@@ -897,11 +961,19 @@ async fn volume(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Response {
     {
         return (
             StatusCode::NOT_FOUND,
-            Json(json!({"error": format!("нет колонки {device_id}, подключена {k}")})),
+            Json(json!({"error": crate::tr!(
+                "нет колонки {device_id}, подключена {k}",
+                "no speaker {device_id}, connected: {k}"
+            )})),
         )
             .into_response();
     }
-    tracing::info!(?level, step, "громкость со страницы");
+    tracing::info!(
+        ?level,
+        step,
+        "{}",
+        crate::tr!("громкость со страницы", "volume from the page")
+    );
     let _ = ctx.rt.events.send(crate::runtime::DeviceEvent::Volume {
         device_id,
         level,
@@ -948,7 +1020,7 @@ fn toolbox(ctx: &Ctx, body: &Value) -> crate::tools::Toolbox {
 async fn media_set(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Response {
     use crate::intents::Intent;
     if !ctx.rt.cfg.media.enabled {
-        return bad("[media] выключен");
+        return bad(crate::tr!("[media] выключен", "[media] is off"));
     }
     let name = body
         .get("name")
@@ -1001,7 +1073,7 @@ async fn scene(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Response {
     if !ctx.rt.cfg.scenes.iter().any(|s| s.name == name) {
         return (
             StatusCode::NOT_FOUND,
-            Json(json!({"error": "нет такого сценария"})),
+            Json(json!({"error": crate::trs!("нет такого сценария", "no such scene")})),
         )
             .into_response();
     }
@@ -1011,7 +1083,7 @@ async fn scene(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Response {
 
 async fn find_phone(State(ctx): State<Ctx>) -> Response {
     if !ctx.rt.notifier.enabled() {
-        return bad("[notify] не настроен");
+        return bad(crate::tr!("[notify] не настроен", "[notify] is not set up"));
     }
     ctx.rt.notifier.find_phone(false);
     Json(json!({"ok": true})).into_response()
@@ -1044,7 +1116,7 @@ async fn led(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Response {
         .unwrap_or(10)
         .min(3600);
     if !ctx.rt.cfg.led.enabled {
-        return bad("[led] выключен");
+        return bad(crate::tr!("[led] выключен", "[led] is off"));
     }
     let dev = body.get("device_id").and_then(|v| v.as_str()).unwrap_or("");
     ctx.rt.led(
@@ -1097,7 +1169,11 @@ async fn voices_preview(
 ) -> Response {
     // Превью и проверка тратят те же платные API, что и разговор.
     if let Some(l) = ctx.rt.budget.exceeded() {
-        return (StatusCode::PAYMENT_REQUIRED, format!("лимит трат исчерпан ({l})")).into_response();
+        return (
+            StatusCode::PAYMENT_REQUIRED,
+            crate::tr!("лимит трат исчерпан ({l})", "spending limit reached ({l})"),
+        )
+            .into_response();
     }
     match crate::bundles::preview_voice(&ctx.rt, req).await {
         Ok(audio) => {
@@ -1170,7 +1246,10 @@ async fn settings_get(State(ctx): State<Ctx>) -> Json<Value> {
 /// `{ "pipeline.silence_ms": 600, "night.start": null }`: null — как в toml.
 async fn settings_set(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Response {
     let Some(m) = body.as_object() else {
-        return bad("нужен объект {ключ: значение}");
+        return bad(crate::trs!(
+            "нужен объект {ключ: значение}",
+            "need an object {key: value}"
+        ));
     };
     match crate::settings::update(&ctx.rt.cfg, crate::settings::toml_text(), m) {
         Ok(()) => Json(crate::settings::state(&ctx.rt.cfg)).into_response(),
@@ -1256,7 +1335,13 @@ async fn prompt_get(State(ctx): State<Ctx>) -> Json<Value> {
 /// Перезапуск dotvoice, чтобы применить настройки: сторож поднимает его
 /// за пару секунд.
 async fn restart(State(ctx): State<Ctx>) -> Json<Value> {
-    tracing::info!("перезапуск по запросу со страницы");
+    tracing::info!(
+        "{}",
+        crate::tr!(
+            "перезапуск по запросу со страницы",
+            "restart requested from the page"
+        )
+    );
     tokio::spawn(async move {
         ctx.rt.sysmon.save_on_exit();
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
@@ -1312,7 +1397,7 @@ async fn bundles_set(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Respons
     if body.get("items").is_some() {
         let l: crate::bundles::Library = match serde_json::from_value(body) {
             Ok(l) => l,
-            Err(e) => return bad(format!("связки: {e}")),
+            Err(e) => return bad(crate::tr!("связки: {e}", "engine bundles: {e}")),
         };
         return match ctx.rt.set_library(Some(l)) {
             Ok(()) => Json(bundles_json(&ctx.rt)).into_response(),
@@ -1322,7 +1407,7 @@ async fn bundles_set(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Respons
     // Старый формат: основная и запасная.
     let b: crate::bundles::Bundles = match serde_json::from_value(body) {
         Ok(b) => b,
-        Err(e) => return bad(format!("связки: {e}")),
+        Err(e) => return bad(crate::tr!("связки: {e}", "engine bundles: {e}")),
     };
     match ctx.rt.set_bundles(Some(b)) {
         Ok(()) => Json(bundles_json(&ctx.rt)).into_response(),
@@ -1341,10 +1426,14 @@ async fn bundles_check(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Respo
     let b: crate::bundles::Bundle =
         match serde_json::from_value(body.get("bundle").cloned().unwrap_or(Value::Null)) {
             Ok(b) => b,
-            Err(e) => return bad(format!("связка: {e}")),
+            Err(e) => return bad(crate::tr!("связка: {e}", "engine bundle: {e}")),
         };
     if let Some(l) = ctx.rt.budget.exceeded() {
-        return (StatusCode::PAYMENT_REQUIRED, format!("лимит трат исчерпан ({l})")).into_response();
+        return (
+            StatusCode::PAYMENT_REQUIRED,
+            crate::tr!("лимит трат исчерпан ({l})", "spending limit reached ({l})"),
+        )
+            .into_response();
     }
     Json(crate::bundles::check(&ctx.rt, &b).await).into_response()
 }
@@ -1409,7 +1498,7 @@ struct RadioBody {
 async fn radio_set(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Response {
     let b: RadioBody = match serde_json::from_value(body) {
         Ok(b) => b,
-        Err(e) => return bad(format!("станции: {e}")),
+        Err(e) => return bad(crate::tr!("станции: {e}", "stations: {e}")),
     };
     match ctx.rt.media.set_radio_list(Some(b.stations)) {
         Ok(()) => Json(radio_json(&ctx.rt)).into_response(),
@@ -1420,11 +1509,18 @@ async fn radio_set(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Response 
 async fn radio_favorite(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Response {
     let name = body.get("name").and_then(|v| v.as_str()).unwrap_or("").trim();
     if name.is_empty() || name.chars().count() > 120 {
-        return bad("нужно name");
+        return bad(crate::tr!("нужно name", "need name"));
     }
     let on = body.get("on").and_then(|v| v.as_bool()).unwrap_or(true);
-    if on && !ctx.rt.music.is_favorite(name) && ctx.rt.music.favorites().len() >= crate::music_lib::FAVS_MAX {
-        return bad(format!("в избранном не больше {} станций", crate::music_lib::FAVS_MAX));
+    if on
+        && !ctx.rt.music.is_favorite(name)
+        && ctx.rt.music.favorites().len() >= crate::music_lib::FAVS_MAX
+    {
+        return bad(crate::tr!(
+            "в избранном не больше {} станций",
+            "no more than {} stations in favorites",
+            crate::music_lib::FAVS_MAX
+        ));
     }
     ctx.rt.music.set_favorite(name, on);
     Json(json!({"favorites": ctx.rt.music.favorites()})).into_response()
@@ -1443,7 +1539,10 @@ fn spotify_or_err(rt: &Runtime) -> Result<Arc<crate::spotify::SpotifyClient>, Re
     rt.spotify.clone().ok_or_else(|| {
         (
             StatusCode::SERVICE_UNAVAILABLE,
-            Json(json!({"error": "Spotify не настроен: нужны [spotify] enabled и SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, SPOTIFY_REFRESH_TOKEN в dotvoice.env"})),
+            Json(json!({"error": crate::trs!(
+                "Spotify не настроен: нужны [spotify] enabled и SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, SPOTIFY_REFRESH_TOKEN в dotvoice.env",
+                "Spotify is not set up: [spotify] enabled and SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, SPOTIFY_REFRESH_TOKEN in dotvoice.env are needed"
+            )})),
         )
             .into_response()
     })
@@ -1467,7 +1566,10 @@ async fn music_search(
     };
     let text = q.q.trim();
     if text.is_empty() || text.chars().count() > 100 {
-        return bad("q: от 1 до 100 знаков");
+        return bad(crate::tr!(
+            "q: от 1 до 100 знаков",
+            "q: 1 to 100 characters"
+        ));
     }
     match sp.search_items(text, q.kind.as_deref()).await {
         Ok(items) => Json(json!({"items": items})).into_response(),
@@ -1506,12 +1608,16 @@ async fn music_play(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Response
         }
         Ok(crate::spotify::PlayOutcome::Unavailable) => (
             StatusCode::SERVICE_UNAVAILABLE,
-            Json(json!({"error": "Колонка не видна в Spotify. Приёмник перезапущен, попробуйте через пару секунд"})),
+            Json(json!({"error": crate::trs!(
+                "Колонка не видна в Spotify. Приёмник перезапущен, попробуйте через пару секунд",
+                "The speaker is not visible in Spotify. The receiver was restarted, try again in a couple of seconds"
+            )})),
         )
             .into_response(),
-        Ok(crate::spotify::PlayOutcome::NotFound) => bad("не найдено"),
+        Ok(crate::spotify::PlayOutcome::NotFound) => bad(crate::tr!("не найдено", "not found")),
         Err(e) => {
-            if e.to_string().contains("неверный uri") {
+            let m = e.to_string();
+            if m.contains("неверный uri") || m.contains("invalid Spotify uri") {
                 bad(format!("{e:#}"))
             } else {
                 upstream(e)
@@ -1571,7 +1677,11 @@ struct McpCallReq {
 /// Проверочный вызов MCP-инструмента без голоса: возвращает тот же текст, что получит модель.
 async fn mcp_call(State(ctx): State<Ctx>, Json(req): Json<McpCallReq>) -> Response {
     if !ctx.rt.mcp.has_tool(&req.name) {
-        return bad(format!("нет MCP-инструмента {}", req.name));
+        return bad(crate::tr!(
+            "нет MCP-инструмента {}",
+            "no MCP tool {}",
+            req.name
+        ));
     }
     let args = if req.args.is_null() {
         json!({})
@@ -1589,7 +1699,10 @@ async fn clock_get(State(ctx): State<Ctx>) -> Json<Value> {
 /// `{ "timezone": "Europe/Moscow" | null, "auto_sync": true | false }`.
 async fn clock_set(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Response {
     let Some(obj) = body.as_object() else {
-        return bad("нужен объект {timezone?, auto_sync?}");
+        return bad(crate::trs!(
+            "нужен объект {timezone?, auto_sync?}",
+            "need an object {timezone?, auto_sync?}"
+        ));
     };
     if let Some(tz_val) = obj.get("timezone") {
         let tz_arg = if tz_val.is_null() {
@@ -1597,7 +1710,10 @@ async fn clock_set(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Response 
         } else if let Some(s) = tz_val.as_str() {
             Some(s)
         } else {
-            return bad("timezone: строка IANA или null");
+            return bad(crate::tr!(
+                "timezone: строка IANA или null",
+                "timezone: an IANA string or null"
+            ));
         };
         if let Err(e) = ctx.rt.set_timezone(tz_arg) {
             return bad(format!("{e:#}"));
@@ -1605,7 +1721,10 @@ async fn clock_set(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Response 
     }
     if let Some(auto_val) = obj.get("auto_sync") {
         let Some(on) = auto_val.as_bool() else {
-            return bad("auto_sync: true или false");
+            return bad(crate::tr!(
+                "auto_sync: true или false",
+                "auto_sync: true or false"
+            ));
         };
         ctx.rt.set_clock_auto_sync(on);
     }
@@ -1623,7 +1742,10 @@ async fn clock_sync(State(ctx): State<Ctx>) -> Response {
         Ok(Err(e)) => (
             StatusCode::BAD_GATEWAY,
             Json(json!({
-                "error": format!("не удалось синхронизировать время: {e:#}"),
+                "error": crate::tr!(
+                    "не удалось синхронизировать время: {e:#}",
+                    "could not sync the time: {e:#}"
+                ),
                 "clock": ctx.rt.clock_status(),
             })),
         )
@@ -1631,7 +1753,10 @@ async fn clock_sync(State(ctx): State<Ctx>) -> Response {
         Err(_) => (
             StatusCode::GATEWAY_TIMEOUT,
             Json(json!({
-                "error": "нет ответа от серверов времени за 10 с",
+                "error": crate::trs!(
+                    "нет ответа от серверов времени за 10 с",
+                    "no answer from the time servers within 10 s"
+                ),
                 "clock": ctx.rt.clock_status(),
             })),
         )
@@ -1658,7 +1783,12 @@ async fn location_set(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Respon
     } else {
         match serde_json::from_value::<crate::location::Location>(body) {
             Ok(l) => Some(l),
-            Err(e) => return bad(format!("нужен объект {{name, latitude, longitude, timezone?}} или null: {e}")),
+            Err(e) => {
+                return bad(crate::tr!(
+                    "нужен объект {{name, latitude, longitude, timezone?}} или null: {e}",
+                    "need an object {{name, latitude, longitude, timezone?}} or null: {e}"
+                ));
+            }
         }
     };
     if let Err(e) = ctx.rt.set_location(loc) {
@@ -1677,7 +1807,7 @@ async fn location_search(
     axum::extract::Query(q): axum::extract::Query<LocationQuery>,
 ) -> Response {
     if q.q.chars().count() > 100 {
-        return bad("q: до 100 символов");
+        return bad(crate::tr!("q: до 100 символов", "q: up to 100 characters"));
     }
     match crate::location::search(&ctx.rt.cfg.weather.geocode_url, &q.q, "ru", 8).await {
         Ok(v) => Json(json!({ "results": v })).into_response(),
@@ -1759,7 +1889,10 @@ async fn radio_search(
 ) -> Response {
     let q = q.q.trim();
     if q.is_empty() || q.chars().count() > 100 {
-        return bad("q: от 1 до 100 знаков");
+        return bad(crate::tr!(
+            "q: от 1 до 100 знаков",
+            "q: 1 to 100 characters"
+        ));
     }
     match ctx.rt.media.catalog(q, 20).await {
         Ok(v) => Json(json!({"results": v})).into_response(),
@@ -1773,7 +1906,7 @@ async fn radio_search(
 
 async fn radio_play(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Response {
     if !ctx.rt.cfg.media.enabled {
-        return bad("[media] выключен");
+        return bad(crate::tr!("[media] выключен", "[media] is off"));
     }
     let get = |k: &str| {
         body.get(k)
@@ -1789,7 +1922,7 @@ async fn radio_play(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Response
         tags: vec![],
     };
     if st.name.is_empty() {
-        return bad("нужно name");
+        return bad(crate::tr!("нужно name", "need name"));
     }
     if let Err(e) = crate::radio::check_url(&st.url) {
         return bad(format!("{e:#}"));
@@ -1800,8 +1933,11 @@ async fn radio_play(State(ctx): State<Ctx>, Json(body): Json<Value>) -> Response
         .map(|m| m.min(720) as u32);
     let dev = get("device_id");
     match ctx.rt.media.play_station(&st, &dev, minutes).await {
-        Ok(name) => Json(json!({"said": format!("Включаю {name}."), "now": ctx.rt.media.now()}))
-            .into_response(),
+        Ok(name) => Json(json!({
+            "said": crate::tr!("Включаю {name}.", "Playing {name}."),
+            "now": ctx.rt.media.now(),
+        }))
+        .into_response(),
         Err(e) => bad(format!("{e:#}")),
     }
 }

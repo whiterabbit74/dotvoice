@@ -332,7 +332,10 @@ pub fn parse_feed(xml: &str) -> Vec<Episode> {
 /// Первая ссылка из .m3u/.pls. HLS (#EXT-X-) не поддерживается на колонке.
 pub fn parse_playlist(text: &str) -> Result<Option<String>> {
     if text.contains("#EXT-X-") {
-        bail!("HLS (m3u8) не поддерживается на колонке");
+        bail!(crate::tr!(
+            "HLS (m3u8) не поддерживается на колонке",
+            "HLS (m3u8) is not supported on the speaker"
+        ));
     }
     if !(text.trim_start().starts_with("#EXTM3U")
         || text.contains("[playlist]")
@@ -426,7 +429,13 @@ impl LevelSave {
             && let Some(input) = l.input_db()
         {
             crate::loudness::remember(&self.state, k, l.gain_db());
-            tracing::debug!(key = %k, input_db = input, gain_db = l.gain_db(), "громкость источника");
+            tracing::debug!(
+                key = %k,
+                input_db = input,
+                gain_db = l.gain_db(),
+                "{}",
+                crate::tr!("громкость источника", "source volume")
+            );
         }
     }
 }
@@ -461,9 +470,12 @@ impl Media {
                 // Редирект потока на служебный адрес (localhost, 169.254.x.x) — стоп.
                 .redirect(reqwest::redirect::Policy::custom(|a| {
                     if a.previous().len() >= 10 {
-                        a.error("слишком много редиректов")
+                        a.error(crate::tr!("слишком много редиректов", "too many redirects"))
                     } else if crate::radio::host_blocked(a.url().as_str(), false) {
-                        a.error("редирект на служебный адрес")
+                        a.error(crate::tr!(
+                            "редирект на служебный адрес",
+                            "redirect to a private address"
+                        ))
                     } else {
                         a.follow()
                     }
@@ -501,7 +513,10 @@ impl Media {
         let dev = device_id.to_string();
         let task = tokio::spawn(async move {
             tokio::time::sleep_until(at.into()).await;
-            tracing::info!("таймер сна: выключаю");
+            tracing::info!(
+                "{}",
+                crate::tr!("таймер сна: выключаю", "sleep timer: turning off")
+            );
             if let Some(f) = on_fire {
                 f.await;
             }
@@ -518,7 +533,7 @@ impl Media {
             old.abort();
         }
         *self.sleep_at.lock().unwrap() = Some(at);
-        tracing::info!(minutes, "таймер сна");
+        tracing::info!(minutes, "{}", crate::tr!("таймер сна", "sleep timer"));
         minutes
     }
 
@@ -582,7 +597,7 @@ impl Media {
         if let Some(n) = i.now.as_mut()
             && n.track != track
         {
-            tracing::debug!(?track, "медиа: трек");
+            tracing::debug!(?track, "{}", crate::tr!("медиа: трек", "media: track"));
             n.track = track;
         }
     }
@@ -600,7 +615,13 @@ impl Media {
                 .unwrap()
                 .is_some_and(|a| Instant::now() < a);
             if pending && self.cancel_sleep() {
-                tracing::info!("таймер сна снят: поток кончился сам");
+                tracing::info!(
+                    "{}",
+                    crate::tr!(
+                        "таймер сна снят: поток кончился сам",
+                        "sleep timer cleared: the stream ended by itself"
+                    )
+                );
             }
             self.stop(device_id);
         }
@@ -665,7 +686,10 @@ impl Media {
     /// Поиск в каталоге radio-browser.info.
     pub async fn catalog(&self, query: &str, limit: usize) -> Result<Vec<crate::radio::Found>> {
         if !self.cfg.radio_catalog {
-            bail!("поиск в каталоге выключен ([media] radio_catalog)");
+            bail!(crate::tr!(
+                "поиск в каталоге выключен ([media] radio_catalog)",
+                "catalog search is off ([media] radio_catalog)"
+            ));
         }
         crate::radio::search(&self.http, &self.cfg.radio_catalog_servers, query, limit).await
     }
@@ -692,7 +716,10 @@ impl Media {
                 }
             }),
             Err(e) => {
-                tracing::warn!("каталог радио: {e:#}");
+                tracing::warn!(
+                    "{}",
+                    crate::tr!("каталог радио: {e:#}", "radio catalog: {e:#}")
+                );
                 None
             }
         }
@@ -707,7 +734,7 @@ impl Media {
         let st = self
             .lookup_radio(query)
             .await
-            .ok_or_else(|| anyhow!("нет станции «{query}»"))?;
+            .ok_or_else(|| anyhow!(crate::tr!("нет станции «{query}»", "no station “{query}”")))?;
         self.play_station(&st, device_id, minutes).await
     }
 
@@ -732,12 +759,16 @@ impl Media {
         device_id: &str,
     ) -> Result<String> {
         let st = find_station(&self.cfg.podcasts, query)
-            .ok_or_else(|| anyhow!("нет подкаста «{query}»"))?
+            .ok_or_else(|| anyhow!(crate::tr!("нет подкаста «{query}»", "no podcast “{query}”")))?
             .clone();
         let eps = self.episodes(&st.url).await?;
-        let ep = eps
-            .get(index)
-            .ok_or_else(|| anyhow!("в ленте {} нет выпуска {index}", st.name))?;
+        let ep = eps.get(index).ok_or_else(|| {
+            anyhow!(crate::tr!(
+                "в ленте {} нет выпуска {index}",
+                "feed {} has no episode {index}",
+                st.name
+            ))
+        })?;
         let title = if ep.title.is_empty() {
             st.name.clone()
         } else {
@@ -804,12 +835,19 @@ impl Media {
         while let Some(c) = st.next().await {
             body.extend_from_slice(&c.context("RSS")?);
             if body.len() > self.cfg.max_feed_bytes {
-                bail!("RSS больше {} байт", self.cfg.max_feed_bytes);
+                bail!(crate::tr!(
+                    "RSS больше {} байт",
+                    "RSS is larger than {} bytes",
+                    self.cfg.max_feed_bytes
+                ));
             }
         }
         let eps = parse_feed(&String::from_utf8_lossy(&body));
         if eps.is_empty() {
-            bail!("в RSS нет выпусков с аудио");
+            bail!(crate::tr!(
+                "в RSS нет выпусков с аудио",
+                "RSS has no episodes with audio"
+            ));
         }
         Ok(eps)
     }
@@ -834,14 +872,26 @@ impl Media {
         while let Some(chunk) = r.chunk().await? {
             body.extend_from_slice(&chunk);
             if body.len() > MAX {
-                bail!("плейлист больше 64 КБ");
+                bail!(crate::tr!(
+                    "плейлист больше 64 КБ",
+                    "the playlist is larger than 64 KB"
+                ));
             }
         }
         let text = String::from_utf8_lossy(&body);
-        let inner = parse_playlist(&text)?.ok_or_else(|| anyhow!("в плейлисте нет ссылки"))?;
-        crate::radio::check_url(&inner).context("ссылка из плейлиста")?;
+        let inner = parse_playlist(&text)?.ok_or_else(|| {
+            anyhow!(crate::tr!(
+                "в плейлисте нет ссылки",
+                "the playlist has no link"
+            ))
+        })?;
+        crate::radio::check_url(&inner)
+            .context(crate::trs!("ссылка из плейлиста", "link from the playlist"))?;
         if crate::radio::host_blocked(&inner, false) {
-            bail!("плейлист ведёт на служебный адрес");
+            bail!(crate::tr!(
+                "плейлист ведёт на служебный адрес",
+                "the playlist points to a private address"
+            ));
         }
         Ok(inner)
     }
@@ -955,13 +1005,18 @@ impl Media {
                 };
                 let (r, ()) = tokio::join!(produce, fader);
                 if let Err(e) = r {
-                    tracing::warn!("медиа: {e:#}");
+                    tracing::warn!("{}", crate::tr!("медиа: {e:#}", "media: {e:#}"));
                 }
                 me.finished(run_id, &dev);
             }));
         }
         drop(i);
-        tracing::info!(kind, title, "медиа: играю");
+        tracing::info!(
+            kind,
+            title,
+            "{}",
+            crate::tr!("медиа: играю", "media: playing")
+        );
         let _ = self.events.send(DeviceEvent::Media {
             device_id: device_id.to_string(),
             play: true,
@@ -1028,9 +1083,9 @@ async fn produce_url(
         .header("Icy-MetaData", if on_track.is_some() { "1" } else { "0" })
         .send()
         .await
-        .context("поток")?
+        .context(crate::trs!("поток", "stream"))?
         .error_for_status()
-        .context("поток")?;
+        .context(crate::trs!("поток", "stream"))?;
     let ctype = r
         .headers()
         .get(reqwest::header::CONTENT_TYPE)
@@ -1063,7 +1118,7 @@ async fn produce_url(
     let mut st = r.bytes_stream();
     let net = async {
         while let Some(c) = st.next().await {
-            let mut c = c.context("поток")?;
+            let mut c = c.context(crate::trs!("поток", "stream"))?;
             if let Some((strip, f)) = icy.as_mut() {
                 let (audio, meta) = strip.feed(&c);
                 for m in meta {
@@ -1084,7 +1139,7 @@ async fn produce_url(
         anyhow::Ok(())
     };
     let (n, d) = tokio::join!(net, dec);
-    d.map_err(|e| anyhow!("декодер: {e}"))??;
+    d.map_err(|e| anyhow!(crate::tr!("декодер: {e}", "decoder: {e}")))??;
     n
 }
 
@@ -1197,11 +1252,30 @@ async fn produce_radio(
         fails += 1;
         let since = *failing_since.get_or_insert(t0);
         let Some(pause) = radio_retry(fails, since.elapsed(), played) else {
-            return r.and_then(|_| Err(anyhow!("радио обрывается")));
+            return r.and_then(|_| {
+                Err(anyhow!(crate::tr!(
+                    "радио обрывается",
+                    "the radio keeps breaking off"
+                )))
+            });
         };
         match &r {
-            Err(e) => tracing::warn!(fails, "радио: {e:#}, переподключаюсь"),
-            Ok(()) => tracing::warn!(fails, "радио: поток кончился, переподключаюсь"),
+            Err(e) => tracing::warn!(
+                fails,
+                "{}",
+                crate::tr!(
+                    "радио: {e:#}, переподключаюсь",
+                    "radio: {e:#}, reconnecting"
+                )
+            ),
+            Ok(()) => tracing::warn!(
+                fails,
+                "{}",
+                crate::tr!(
+                    "радио: поток кончился, переподключаюсь",
+                    "radio: the stream ended, reconnecting"
+                )
+            ),
         }
         tokio::time::sleep(pause).await;
     }
@@ -1275,15 +1349,21 @@ pub fn decode<R: Read + Send + Sync + 'static>(
             &FormatOptions::default(),
             &MetadataOptions::default(),
         )
-        .context("формат потока не распознан")?;
+        .context(crate::trs!(
+            "формат потока не распознан",
+            "stream format not recognized"
+        ))?;
     let mut format = probed.format;
     let track = format
         .default_track()
-        .ok_or_else(|| anyhow!("в потоке нет звука"))?
+        .ok_or_else(|| anyhow!(crate::tr!("в потоке нет звука", "the stream has no audio")))?
         .clone();
     let mut dec = symphonia::default::get_codecs()
         .make(&track.codec_params, &DecoderOptions::default())
-        .context("кодек не поддерживается")?;
+        .context(crate::trs!(
+            "кодек не поддерживается",
+            "codec not supported"
+        ))?;
     let mut rs: Option<(u32, crate::dsp::Resampler)> = None;
     let mut out: Vec<i16> = Vec::with_capacity(CHUNK * 2);
     let mut sent = 0u64;
@@ -1293,7 +1373,7 @@ pub fn decode<R: Read + Send + Sync + 'static>(
             Ok(p) => p,
             Err(Error::IoError(_)) => break,
             Err(Error::ResetRequired) => break,
-            Err(e) => return Err(anyhow!("поток: {e}")),
+            Err(e) => return Err(anyhow!(crate::tr!("поток: {e}", "stream: {e}"))),
         };
         if packet.track_id() != track.id {
             continue;
@@ -1306,15 +1386,22 @@ pub fn decode<R: Read + Send + Sync + 'static>(
             Err(Error::DecodeError(_)) => {
                 bad += 1;
                 if bad > 50 {
-                    bail!("слишком много битых кадров");
+                    bail!(crate::tr!(
+                        "слишком много битых кадров",
+                        "too many broken frames"
+                    ));
                 }
                 continue;
             }
-            Err(e) => return Err(anyhow!("декодер: {e}")),
+            Err(e) => return Err(anyhow!(crate::tr!("декодер: {e}", "decoder: {e}"))),
         };
         let spec = *buf.spec();
         if !crate::dsp::valid_rate(spec.rate) {
-            bail!("странная частота потока: {} Гц", spec.rate);
+            bail!(crate::tr!(
+                "странная частота потока: {} Гц",
+                "odd stream sample rate: {} Hz",
+                spec.rate
+            ));
         }
         let mut sb = SampleBuffer::<i16>::new(buf.capacity() as u64, spec);
         sb.copy_interleaved_ref(buf);

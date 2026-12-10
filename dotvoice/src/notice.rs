@@ -148,7 +148,13 @@ pub async fn say(rt: &Runtime, n: Notice, lang: &str, spk: &mpsc::Sender<Vec<i16
                 });
                 return;
             }
-            Err(e) => tracing::warn!("сообщение голосом не вышло: {e:#}"),
+            Err(e) => tracing::warn!(
+                "{}",
+                crate::tr!(
+                    "сообщение голосом не вышло: {e:#}",
+                    "spoken message failed: {e:#}"
+                )
+            ),
         }
     }
     let _ = spk.send(tones()).await;

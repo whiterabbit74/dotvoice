@@ -6,20 +6,20 @@ const RES = { range: "24h", timer: null, data: null };
 // Столбцы точки (порядок как в src/sysmon.rs COLS).
 const RC = { t: 0, cpu: 1, cpu_max: 2, pcpu: 3, pcpu_max: 4, rss: 5, avail: 6, temp: 7, rx: 8, tx: 9, disk: 10, load: 11 };
 
-const resMb = (kb) => (kb >= 10240 ? Math.round(kb / 1024) : Math.round(kb / 102.4) / 10).toLocaleString("ru-RU") + " МБ";
-const resGb = (mb) => (mb >= 1024 ? (mb / 1024).toLocaleString("ru-RU", { maximumFractionDigits: 1 }) + " ГБ" : Math.round(mb) + " МБ");
+const resMb = (kb) => (kb >= 10240 ? Math.round(kb / 1024) : Math.round(kb / 102.4) / 10).toLocaleString(LOC) + $t(" МБ");
+const resGb = (mb) => (mb >= 1024 ? (mb / 1024).toLocaleString(LOC, { maximumFractionDigits: 1 }) + $t(" ГБ") : Math.round(mb) + $t(" МБ"));
 function resRate(b) {
   if (b == null) return "—";
-  if (b < 1024) return Math.round(b) + " Б/с";
-  if (b < 1048576) return (b / 1024).toLocaleString("ru-RU", { maximumFractionDigits: b < 10240 ? 1 : 0 }) + " КБ/с";
-  return (b / 1048576).toLocaleString("ru-RU", { maximumFractionDigits: 1 }) + " МБ/с";
+  if (b < 1024) return Math.round(b) + $t(" Б/с");
+  if (b < 1048576) return (b / 1024).toLocaleString(LOC, { maximumFractionDigits: b < 10240 ? 1 : 0 }) + $t(" КБ/с");
+  return (b / 1048576).toLocaleString(LOC, { maximumFractionDigits: 1 }) + $t(" МБ/с");
 }
 function resDur(s) {
   if (s == null) return "—";
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
-  if (d) return d + " д " + h + " ч";
-  if (h) return h + " ч " + m + " мин";
-  return Math.max(m, 1) + " мин";
+  if (d) return d + $t(" д ") + h + $t(" ч");
+  if (h) return h + $t(" ч ") + m + $t(" мин");
+  return Math.max(m, 1) + $t(" мин");
 }
 function resWhen(t) {
   const today = new Date().toDateString() === new Date(t * 1000).toDateString();
@@ -29,34 +29,34 @@ function resWhen(t) {
 // Графики: что рисовать и какие аномалии к ним относятся.
 const RES_CHARTS = [
   {
-    id: "cpu", title: "Процессор", unit: "%", fixedMax: 100, kinds: ["pcpu", "cpu"],
+    id: "cpu", title: $t("Процессор"), unit: "%", fixedMax: 100, kinds: ["pcpu", "cpu"],
     series: [
-      { name: "вся колонка", col: RC.cpu, c: "s1", v: (p) => p[RC.cpu] },
+      { name: $t("вся колонка"), col: RC.cpu, c: "s1", v: (p) => p[RC.cpu] },
       { name: "dotvoice", col: RC.pcpu, c: "s2", v: (p) => p[RC.pcpu] },
     ],
     fmt: (v) => Math.round(v) + " %",
-    extra: (p) => "пик " + p[RC.cpu_max] + " % / " + p[RC.pcpu_max] + " %",
+    extra: (p) => $t("пик ") + p[RC.cpu_max] + " % / " + p[RC.pcpu_max] + " %",
   },
   {
-    id: "rss", title: "Память dotvoice", unit: "МБ", kinds: ["rss_growth", "rss_high"],
+    id: "rss", title: $t("Память dotvoice"), unit: $t("МБ"), kinds: ["rss_growth", "rss_high"],
     series: [{ name: "dotvoice", c: "s2", v: (p) => p[RC.rss] / 1024 }],
     fmt: (v) => resMb(v * 1024),
   },
   {
-    id: "avail", title: "Свободная память колонки", unit: "МБ", kinds: ["mem_low"], maxFrom: (d) => d.now.mem_total_kb / 1024,
-    series: [{ name: "доступно", c: "s1", v: (p) => (p[RC.avail] ? p[RC.avail] / 1024 : null) }],
+    id: "avail", title: $t("Свободная память колонки"), unit: $t("МБ"), kinds: ["mem_low"], maxFrom: (d) => d.now.mem_total_kb / 1024,
+    series: [{ name: $t("доступно"), c: "s1", v: (p) => (p[RC.avail] ? p[RC.avail] / 1024 : null) }],
     fmt: (v) => resMb(v * 1024),
   },
   {
-    id: "temp", title: "Температура процессора", unit: "°C", kinds: ["temp"], tight: true,
-    series: [{ name: "процессор", c: "s1", v: (p) => (p[RC.temp] == null ? null : p[RC.temp] / 10) }],
-    fmt: (v) => v.toLocaleString("ru-RU", { maximumFractionDigits: 1 }) + " °C",
+    id: "temp", title: $t("Температура процессора"), unit: "°C", kinds: ["temp"], tight: true,
+    series: [{ name: $t("процессор"), c: "s1", v: (p) => (p[RC.temp] == null ? null : p[RC.temp] / 10) }],
+    fmt: (v) => v.toLocaleString(LOC, { maximumFractionDigits: 1 }) + " °C",
   },
   {
-    id: "net", title: "Сеть", unit: "КБ/с", kinds: [],
+    id: "net", title: $t("Сеть"), unit: $t("КБ/с"), kinds: [],
     series: [
-      { name: "приём", c: "s1", v: (p) => p[RC.rx] / 1024 },
-      { name: "передача", c: "s2", v: (p) => p[RC.tx] / 1024 },
+      { name: $t("приём"), c: "s1", v: (p) => p[RC.rx] / 1024 },
+      { name: $t("передача"), c: "s2", v: (p) => p[RC.tx] / 1024 },
     ],
     fmt: (v) => resRate(v * 1024),
   },
@@ -86,33 +86,33 @@ async function resFetch() {
 function renderRes(d) {
   $("resOff").hidden = d.available !== false;
   const n = d.now || {};
-  $("resUp").textContent = n.uptime_s != null ? "dotvoice работает " + resDur(n.uptime_s) : "";
+  $("resUp").textContent = n.uptime_s != null ? $t("dotvoice работает ") + resDur(n.uptime_s) : "";
   renderResAlerts(d);
   renderResTiles(n);
   renderResCharts(d);
   renderResTop(d.top || []);
   const h = d.history || {};
   $("resNote").textContent =
-    "Замер каждые 10 секунд, точка раз в минуту. Хранится сутки поминутно (" + (h.minutes || 0) + " из " + (h.min_cap || 1440) +
-    ") и две недели по 15 минут (" + (h.quarters || 0) + " из " + (h.q_cap || 1344) + "). На диск пишется раз в час и при штатной остановке.";
+    $t("Замер каждые 10 секунд, точка раз в минуту. Хранится сутки поминутно (") + (h.minutes || 0) + $t(" из ") + (h.min_cap || 1440) +
+    $t(") и две недели по 15 минут (") + (h.quarters || 0) + $t(" из ") + (h.q_cap || 1344) + $t("). На диск пишется раз в час и при штатной остановке.");
 }
 
-const RES_LEVEL = { bad: "Плохо", warn: "Внимание", info: "Событие" };
+const RES_LEVEL = { bad: $t("Плохо"), warn: $t("Внимание"), info: $t("Событие") };
 
 function renderResAlerts(d) {
   const list = (d.anomalies || []).filter((a) => a.level !== "info" || a.kind === "restart");
   const ul = $("resAlertList");
   ul.replaceChildren();
   const serious = list.filter((a) => a.level !== "info");
-  $("resAlertHead").textContent = serious.length ? "Необычное за период" : "Необычного не было";
+  $("resAlertHead").textContent = serious.length ? $t("Необычное за период") : $t("Необычного не было");
   $("resAlertEmpty").hidden = list.length > 0;
   for (const a of list.slice(0, 20)) {
     const li = el("li", undefined, "res-al " + a.level);
     const left = el("div");
     left.append(el("div", a.text));
-    const when = a.to == null ? "с " + resWhen(a.from) + ", продолжается" : a.to === a.from ? resWhen(a.from) : resWhen(a.from) + " – " + resWhen(a.to);
+    const when = a.to == null ? $t("с ") + resWhen(a.from) + $t(", продолжается") : a.to === a.from ? resWhen(a.from) : resWhen(a.from) + " – " + resWhen(a.to);
     left.append(el("div", when, "sub"));
-    const b = el("span", a.to == null && a.level !== "info" ? "сейчас" : RES_LEVEL[a.level] || a.level, "badge " + (a.level === "bad" ? "bad" : a.level === "warn" ? "warn" : ""));
+    const b = el("span", a.to == null && a.level !== "info" ? $t("сейчас") : RES_LEVEL[a.level] || a.level, "badge " + (a.level === "bad" ? "bad" : a.level === "warn" ? "warn" : ""));
     li.append(left, b);
     ul.append(li);
   }
@@ -134,26 +134,26 @@ function resTile(name, value, sub, frac, level) {
 
 function renderResTiles(n) {
   const t = [];
-  t.push(resTile("Процессор", n.cpu != null ? n.cpu + " %" : "—", n.pcpu != null ? "dotvoice " + n.pcpu + " % · ядер " + n.cores : "", n.cpu != null ? n.cpu / 100 : null, n.cpu >= 90 ? "warn" : null));
+  t.push(resTile($t("Процессор"), n.cpu != null ? n.cpu + " %" : "—", n.pcpu != null ? "dotvoice " + n.pcpu + $t(" % · ядер ") + n.cores : "", n.cpu != null ? n.cpu / 100 : null, n.cpu >= 90 ? "warn" : null));
   if (n.mem_total_kb) {
     const used = 1 - n.mem_avail_kb / n.mem_total_kb;
-    t.push(resTile("Память колонки", resMb(n.mem_avail_kb) + " своб.", "из " + resMb(n.mem_total_kb), used, n.mem_avail_kb < n.mem_total_kb / 20 ? "bad" : n.mem_avail_kb < n.mem_total_kb / 10 ? "warn" : null));
+    t.push(resTile($t("Память колонки"), resMb(n.mem_avail_kb) + $t(" своб."), $t("из ") + resMb(n.mem_total_kb), used, n.mem_avail_kb < n.mem_total_kb / 20 ? "bad" : n.mem_avail_kb < n.mem_total_kb / 10 ? "warn" : null));
   }
-  t.push(resTile("Память dotvoice", n.rss_kb ? resMb(n.rss_kb) : "—", [n.threads != null ? "потоков " + n.threads : "", n.fds != null ? "файлов " + n.fds : ""].filter(Boolean).join(" · ")));
+  t.push(resTile($t("Память dotvoice"), n.rss_kb ? resMb(n.rss_kb) : "—", [n.threads != null ? $t("потоков ") + n.threads : "", n.fds != null ? $t("файлов ") + n.fds : ""].filter(Boolean).join(" · ")));
   if (n.disk_total_mb) {
     const used = 1 - n.disk_free_mb / n.disk_total_mb;
-    t.push(resTile("Диск /data", resGb(n.disk_free_mb) + " своб.", "из " + resGb(n.disk_total_mb), used, n.disk_free_mb < 50 ? "bad" : n.disk_free_mb < 200 || used > 0.9 ? "warn" : null));
+    t.push(resTile($t("Диск /data"), resGb(n.disk_free_mb) + $t(" своб."), $t("из ") + resGb(n.disk_total_mb), used, n.disk_free_mb < 50 ? "bad" : n.disk_free_mb < 200 || used > 0.9 ? "warn" : null));
   }
-  t.push(resTile("Температура", n.temp_c != null ? Math.round(n.temp_c) + " °C" : "нет датчика", n.temp_c != null ? "датчик процессора" : "", null, null));
-  t.push(resTile("Сеть", "↓ " + resRate(n.rx), "↑ " + resRate(n.tx) + " · за минуту"));
+  t.push(resTile($t("Температура"), n.temp_c != null ? Math.round(n.temp_c) + " °C" : $t("нет датчика"), n.temp_c != null ? $t("датчик процессора") : "", null, null));
+  t.push(resTile($t("Сеть"), "↓ " + resRate(n.rx), "↑ " + resRate(n.tx) + $t(" · за минуту")));
   if (n.audio_starved_periods != null) {
     const ms = Math.round(n.audio_starved_periods * 42.667);
-    t.push(resTile("Пропуски звука", n.audio_starved_periods ? (ms >= 1000 ? (ms / 1000).toFixed(1) + " с" : ms + " мс") : "нет", "с запуска dotvoice: отправка опоздала больше запаса Echo", null, n.audio_starved_periods ? "warn" : null));
+    t.push(resTile($t("Пропуски звука"), n.audio_starved_periods ? (ms >= 1000 ? (ms / 1000).toFixed(1) + $t(" с") : ms + $t(" мс")) : $t("нет"), $t("с запуска dotvoice: отправка опоздала больше запаса Echo"), null, n.audio_starved_periods ? "warn" : null));
   }
-  t.push(resTile("Колонка работает", resDur(n.sys_uptime_s), n.last_start ? "dotvoice запущен " + resWhen(n.last_start.t) : ""));
+  t.push(resTile($t("Колонка работает"), resDur(n.sys_uptime_s), n.last_start ? $t("dotvoice запущен ") + resWhen(n.last_start.t) : ""));
   if (n.load) {
-    const l = n.load.map((x) => x.toLocaleString("ru-RU", { maximumFractionDigits: 2 }));
-    t.push(resTile("Средняя нагрузка", l[0], "5 мин " + l[1] + " · 15 мин " + l[2]));
+    const l = n.load.map((x) => x.toLocaleString(LOC, { maximumFractionDigits: 2 }));
+    t.push(resTile($t("Средняя нагрузка"), l[0], $t("5 мин ") + l[1] + $t(" · 15 мин ") + l[2]));
   }
   $("resTiles").replaceChildren(...t);
 }
@@ -170,7 +170,7 @@ function renderResCharts(d) {
   box.replaceChildren();
   const pts = d.points || [];
   if (pts.length < 2) {
-    box.append(el("p", d.available === false ? "Сбор работает только на Linux (на колонке)." : "Пока мало точек: первая появится через минуту, график — через две.", "muted"));
+    box.append(el("p", d.available === false ? $t("Сбор работает только на Linux (на колонке).") : $t("Пока мало точек: первая появится через минуту, график — через две."), "muted"));
     return;
   }
   const from = d.from;
@@ -218,7 +218,7 @@ function resChart(d, ch, pts, vals, flat, from, to) {
     svg.append(svgEl("line", { x1: L, x2: W - R, y1: yy, y2: yy, class: "res-grid" }));
     const tx = svgEl("text", { x: L - 6, y: yy + 4, class: "res-ax", "text-anchor": "end" });
     // Мелкие значения (сеть в КБ/с) иначе превращаются в «0 0 0».
-    tx.textContent = v.toLocaleString("ru-RU", { maximumFractionDigits: max - min < 1 ? 2 : max - min < 10 ? 1 : 0 });
+    tx.textContent = v.toLocaleString(LOC, { maximumFractionDigits: max - min < 1 ? 2 : max - min < 10 ? 1 : 0 });
     svg.append(tx);
   }
   // Подписи времени.
@@ -226,7 +226,7 @@ function resChart(d, ch, pts, vals, flat, from, to) {
   for (let i = 0; i <= ticks; i++) {
     const t = from + ((to - from) * i) / ticks;
     const tx = svgEl("text", { x: x(t), y: H - 4, class: "res-ax", "text-anchor": i === 0 ? "start" : i === ticks ? "end" : "middle" });
-    tx.textContent = to - from > 2 * 86400 ? new Date(t * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "numeric", timeZone: window.dvTz || undefined }) : fmtTime(t);
+    tx.textContent = to - from > 2 * 86400 ? new Date(t * 1000).toLocaleDateString(LOC, { day: "numeric", month: "numeric", timeZone: window.dvTz || undefined }) : fmtTime(t);
     svg.append(tx);
   }
   // Отрезки аномалий этого графика.
@@ -288,7 +288,7 @@ function resChart(d, ch, pts, vals, flat, from, to) {
     cross.setAttribute("x1", xx);
     cross.setAttribute("x2", xx);
     cross.setAttribute("visibility", "visible");
-    const lines = [resWhen(p[RC.t]) + (step > 60 ? " (15 мин)" : "")];
+    const lines = [resWhen(p[RC.t]) + (step > 60 ? $t(" (15 мин)") : "")];
     ch.series.forEach((s, i) => {
       const v = vals[i][best];
       if (v == null) return dots[i].setAttribute("visibility", "hidden");
@@ -313,18 +313,18 @@ function renderResTop(top) {
   const t = $("resTop");
   t.replaceChildren();
   const head = el("tr", undefined, "g");
-  head.append(el("td", "Процесс"), el("td", "Память", "n"), el("td", "Процессор", "n"));
+  head.append(el("td", $t("Процесс")), el("td", $t("Память"), "n"), el("td", $t("Процессор"), "n"));
   t.append(head);
   const maxRss = Math.max(...top.map((p) => p.rss_kb), 1);
   for (const p of top) {
     const tr = el("tr");
     const a = el("td");
-    a.append(el("div", p.name), el("div", "pid " + p.pid + " · потоков " + p.threads, "sub"));
+    a.append(el("div", p.name), el("div", "pid " + p.pid + $t(" · потоков ") + p.threads, "sub"));
     const bar = el("div", undefined, "mb");
     bar.style.setProperty("--c", p.name === "dotvoice" ? "var(--s2)" : "var(--s1)");
     bar.style.width = Math.max(2, (100 * p.rss_kb) / maxRss) + "%";
     a.append(bar);
-    tr.append(a, el("td", p.rss_kb ? resMb(p.rss_kb) : "—", "n"), el("td", p.cpu == null ? "…" : p.cpu.toLocaleString("ru-RU") + " %", "n"));
+    tr.append(a, el("td", p.rss_kb ? resMb(p.rss_kb) : "—", "n"), el("td", p.cpu == null ? "…" : p.cpu.toLocaleString(LOC) + " %", "n"));
     t.append(tr);
   }
 }
@@ -338,7 +338,7 @@ function renderHealth(h) {
   if (!card) return;
   card.hidden = !lvl;
   card.className = "card row link res-health " + (lvl || "");
-  if (lvl) $("healthText").textContent = (h.items || []).join(". ") || "Есть необычное в работе колонки";
+  if (lvl) $("healthText").textContent = (h.items || []).join(". ") || $t("Есть необычное в работе колонки");
 }
 
 document.querySelectorAll("#resRange button").forEach(

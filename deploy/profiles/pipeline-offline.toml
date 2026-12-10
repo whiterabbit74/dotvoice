@@ -1,11 +1,11 @@
-# Полностью без интернета: распознавание, модель и голос в домашней сети.
-# - STT: speaches / faster-whisper-server (OpenAI-совместимый /v1/audio/transcriptions)
+# No internet at all: recognition, the model and the voice on your home network.
+# - STT: speaches / faster-whisper-server (OpenAI-compatible /v1/audio/transcriptions)
 # - LLM: Ollama (/v1/chat/completions)
-# - TTS: Piper HTTP (python3 -m piper.http_server -m ru_RU-irina-medium)
-# Таймеры, будильники, громкость, память работают локально (они и так без облака).
-# LOCAL_KEY=none в .env: ключ не нужен, но переменная должна быть.
+# - TTS: Piper HTTP (python3 -m piper.http_server -m en_US-amy-medium)
+# Timers, alarms, volume, memory work locally anyway (they need no cloud).
+# LOCAL_KEY=none in .env: no key needed, but the variable must exist.
 engine = "pipeline"
-language = "auto"                  # отвечать на языке вопроса (ru/en)
+language = "auto"                  # answer in the language of the question (en/ru)
 [assistant]
 state_dir = "/data/dotvoice"
 languages = ["ru", "en"]
@@ -22,7 +22,7 @@ home_assistant_tool = false
 [pipeline.tts]
 provider = "piper"
 base_url = "http://192.168.1.10:5000"
-voice = "ru_RU-irina-medium"
+voice = "en_US-amy-medium"
 voices = { ru = "ru_RU-irina-medium", en = "en_US-amy-medium" }
 [notices]
 voice = "pipeline"

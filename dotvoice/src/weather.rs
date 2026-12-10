@@ -169,12 +169,12 @@ async fn fetch(url: &str, lat: f64, lon: f64, days: u8) -> Result<Value> {
         ])
         .send()
         .await
-        .context("погода")?
+        .context(crate::trs!("погода", "weather"))?
         .error_for_status()
-        .context("погода")?
+        .context(crate::trs!("погода", "weather"))?
         .json()
         .await
-        .context("погода: не JSON")
+        .context(crate::trs!("погода: не JSON", "weather: not JSON"))
 }
 
 /// Погода сейчас и на сегодня; при `days` > 1 — ещё прогноз на следующие дни.
@@ -187,7 +187,7 @@ pub async fn report(
     en: bool,
 ) -> Result<String> {
     let v = fetch(&cfg.url, loc.latitude, loc.longitude, days).await?;
-    let mut s = describe(&v, en).context("погода: нет данных")?;
+    let mut s = describe(&v, en).context(crate::trs!("погода: нет данных", "weather: no data"))?;
     if days > 1 {
         for d in describe_days(&v, en, 1) {
             s.push(' ');
@@ -203,7 +203,10 @@ pub async fn report(
 /// Погода в месте колонки (локальная команда и сценарии).
 pub async fn now(cfg: &WeatherSection, loc: Option<&Location>, en: bool) -> Result<String> {
     let Some(loc) = loc else {
-        anyhow::bail!("место колонки не задано");
+        anyhow::bail!(crate::tr!(
+            "место колонки не задано",
+            "the speaker location is not set"
+        ));
     };
     report(cfg, loc, 1, None, en).await
 }

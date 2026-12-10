@@ -227,21 +227,27 @@ fn prev_file(path: &Path) -> PathBuf {
 /// запрещены — иначе ключ превратился бы в команду от root.
 pub fn valid_value(v: &str) -> Result<()> {
     if v.is_empty() {
-        bail!("пустое значение");
+        bail!(crate::tr!("пустое значение", "empty value"));
     }
     if v.len() > 4096 {
-        bail!("слишком длинное значение");
+        bail!(crate::tr!(
+            "слишком длинное значение",
+            "the value is too long"
+        ));
     }
     if let Some(c) = v
         .chars()
         .find(|c| !(c.is_ascii_alphanumeric() || "-_.~+/=:".contains(*c)))
     {
         let what = if c.is_whitespace() {
-            "пробел или перевод строки".to_string()
+            crate::tr!("пробел или перевод строки", "a space or a line break")
         } else {
-            format!("символ «{c}»")
+            crate::tr!("символ «{c}»", "the character \"{c}\"")
         };
-        bail!("недопустимый {what}: в ключе бывают только латиница, цифры и - _ . ~ + / = :");
+        bail!(crate::tr!(
+            "недопустимый {what}: в ключе бывают только латиница, цифры и - _ . ~ + / = :",
+            "not allowed: {what}; a key has only Latin letters, digits and - _ . ~ + / = :"
+        ));
     }
     Ok(())
 }
@@ -299,7 +305,8 @@ pub fn write_600(path: &Path, body: &str) -> Result<()> {
     if let Some(dir) = path.parent()
         && !dir.as_os_str().is_empty()
     {
-        std::fs::create_dir_all(dir).with_context(|| format!("папка {}", dir.display()))?;
+        std::fs::create_dir_all(dir)
+            .with_context(|| crate::tr!("папка {}", "folder {}", dir.display()))?;
     }
     let mut tmp = path.as_os_str().to_os_string();
     tmp.push(format!(".tmp.{}", std::process::id()));
@@ -310,12 +317,13 @@ pub fn write_600(path: &Path, body: &str) -> Result<()> {
         .truncate(true)
         .mode(0o600)
         .open(&tmp)
-        .with_context(|| format!("запись {}", tmp.display()))?;
+        .with_context(|| crate::tr!("запись {}", "writing {}", tmp.display()))?;
     f.write_all(body.as_bytes())?;
     f.sync_all()?;
     drop(f);
     std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
-    std::fs::rename(&tmp, path).with_context(|| format!("сохранение {}", path.display()))?;
+    std::fs::rename(&tmp, path)
+        .with_context(|| crate::tr!("сохранение {}", "saving {}", path.display()))?;
     Ok(())
 }
 
@@ -339,7 +347,10 @@ pub fn rollback(path: &Path, key: &str) -> Result<String> {
     let pf = prev_file(path);
     let ptext = std::fs::read_to_string(&pf).unwrap_or_default();
     let Some(old) = parse_value(&ptext, key) else {
-        bail!("прежнего значения нет");
+        bail!(crate::tr!(
+            "прежнего значения нет",
+            "there is no previous value"
+        ));
     };
     let text = std::fs::read_to_string(path).unwrap_or_default();
     let cur = parse_value(&text, key);
@@ -383,7 +394,13 @@ fn meta_touch(rt: &Runtime, env: &str) {
     if let Ok(s) = serde_json::to_string_pretty(&m)
         && let Err(e) = write_600(&meta_path(rt), &s)
     {
-        tracing::warn!("ключи: время замены не сохранено: {e:#}");
+        tracing::warn!(
+            "{}",
+            crate::tr!(
+                "ключи: время замены не сохранено: {e:#}",
+                "keys: the replacement time was not saved: {e:#}"
+            )
+        );
     }
 }
 
@@ -401,8 +418,7 @@ pub fn ensure_password(c: &ControlSection) -> Result<()> {
     tracing::info!(
         file = %path.display(),
         env = PASSWORD_ENV,
-        "ключи: сгенерирован пароль раздела и сохранён с правами 600"
-    );
+        "{}", crate::tr!("ключи: сгенерирован пароль раздела и сохранён с правами 600", "keys: generated the section password and saved it with mode 600"));
     Ok(())
 }
 
@@ -469,14 +485,29 @@ fn res(ok: bool, message: impl Into<String>) -> CheckResult {
 
 fn status_text(code: u16, err_code: Option<&str>) -> String {
     match (code, err_code) {
-        (429, Some("insufficient_quota")) => "ключ принят, но на счёте нет денег (HTTP 429)".into(),
-        (401, _) | (403, _) => format!("ключ не принят (HTTP {code})"),
-        (429, _) => "слишком много запросов или кончилась квота (HTTP 429)".into(),
+        (429, Some("insufficient_quota")) => crate::tr!(
+            "ключ принят, но на счёте нет денег (HTTP 429)",
+            "the key is accepted, but the account has no money (HTTP 429)"
+        ),
+        (401, _) | (403, _) => crate::tr!(
+            "ключ не принят (HTTP {code})",
+            "the key is not accepted (HTTP {code})"
+        ),
+        (429, _) => crate::tr!(
+            "слишком много запросов или кончилась квота (HTTP 429)",
+            "too many requests or the quota ran out (HTTP 429)"
+        ),
         (400, Some(c)) if c.contains("API_KEY") || c.contains("INVALID_ARGUMENT") => {
-            format!("ключ не принят (HTTP 400, {c})")
+            crate::tr!(
+                "ключ не принят (HTTP 400, {c})",
+                "the key is not accepted (HTTP 400, {c})"
+            )
         }
-        (c, Some(e)) => format!("ошибка провайдера HTTP {c} ({e})"),
-        (c, None) => format!("ошибка провайдера HTTP {c}"),
+        (c, Some(e)) => crate::tr!(
+            "ошибка провайдера HTTP {c} ({e})",
+            "provider error HTTP {c} ({e})"
+        ),
+        (c, None) => crate::tr!("ошибка провайдера HTTP {c}", "provider error HTTP {c}"),
     }
 }
 
@@ -505,20 +536,26 @@ async fn send(rb: reqwest::RequestBuilder) -> Result<(u16, Value)> {
         .timeout(Duration::from_secs(12))
         .send()
         .await
-        .map_err(|e| anyhow::anyhow!("нет связи с провайдером: {}", net_reason(&e)))?;
+        .map_err(|e| {
+            anyhow::anyhow!(crate::tr!(
+                "нет связи с провайдером: {}",
+                "cannot reach the provider: {}",
+                net_reason(&e)
+            ))
+        })?;
     let code = r.status().as_u16();
     let v = r.json::<Value>().await.unwrap_or(Value::Null);
     Ok((code, v))
 }
 
 /// Причина сетевой ошибки без URL (в URL Gemini мог бы оказаться ключ).
-fn net_reason(e: &reqwest::Error) -> &'static str {
+fn net_reason(e: &reqwest::Error) -> String {
     if e.is_timeout() {
-        "таймаут"
+        crate::tr!("таймаут", "timeout")
     } else if e.is_connect() {
-        "не удалось подключиться"
+        crate::tr!("не удалось подключиться", "could not connect")
     } else {
-        "ошибка запроса"
+        crate::tr!("ошибка запроса", "request error")
     }
 }
 
@@ -530,7 +567,12 @@ fn simple(code: u16, v: &Value, ok_msg: &str) -> CheckResult {
     }
 }
 
-const NO_QUOTA: &str = "ключ принят; остаток через API этого провайдера не виден";
+fn no_quota() -> String {
+    crate::tr!(
+        "ключ принят; остаток через API этого провайдера не виден",
+        "the key is accepted; this provider's API does not show the balance"
+    )
+}
 
 /// Проверить значение ключа `env` (для Spotify остальные части берутся из
 /// сохранённых). Ничего не тратит: только списки моделей и данные аккаунта.
@@ -555,11 +597,14 @@ async fn run_check(
     Ok(match &info.check {
         Check::None => res(
             true,
-            "бесплатной проверки у этого ключа нет; значение сохранено как есть",
+            crate::tr!(
+                "бесплатной проверки у этого ключа нет; значение сохранено как есть",
+                "this key has no free check; the value is saved as is"
+            ),
         ),
         Check::OpenAi => {
             let (c, v) = send(http.get(format!("{}/v1/models", b.openai)).bearer_auth(key)).await?;
-            simple(c, &v, NO_QUOTA)
+            simple(c, &v, &no_quota())
         }
         Check::Anthropic => {
             let (c, v) = send(
@@ -568,7 +613,7 @@ async fn run_check(
                     .header("anthropic-version", "2023-06-01"),
             )
             .await?;
-            simple(c, &v, NO_QUOTA)
+            simple(c, &v, &no_quota())
         }
         Check::Gemini => {
             let (c, v) = send(
@@ -576,7 +621,7 @@ async fn run_check(
                     .header("x-goog-api-key", key),
             )
             .await?;
-            simple(c, &v, NO_QUOTA)
+            simple(c, &v, &no_quota())
         }
         Check::OpenRouter => {
             let (c, v) = send(
@@ -609,7 +654,7 @@ async fn run_check(
             }
             CheckResult {
                 ok: true,
-                message: "ключ принят".into(),
+                message: crate::tr!("ключ принят", "the key is accepted"),
                 quota: Some(q),
             }
         }
@@ -624,7 +669,7 @@ async fn run_check(
                 let limit = v["character_limit"].as_f64();
                 CheckResult {
                     ok: true,
-                    message: "ключ принят".into(),
+                    message: crate::tr!("ключ принят", "the key is accepted"),
                     quota: Some(json!({
                         "unit": "chars",
                         "used": used,
@@ -644,7 +689,10 @@ async fn run_check(
                 simple(
                     c2,
                     &v2,
-                    "ключ принят; остаток не виден: у ключа нет права user_read",
+                    &crate::tr!(
+                        "ключ принят; остаток не виден: у ключа нет права user_read",
+                        "the key is accepted; the balance is not visible: the key lacks the user_read permission"
+                    ),
                 )
             } else {
                 res(false, status_text(c, err_code(&v).as_deref()))
@@ -663,7 +711,10 @@ async fn run_check(
             else {
                 return Ok(res(
                     false,
-                    "для проверки нужны все три: Client ID, Client Secret и Refresh token",
+                    crate::tr!(
+                        "для проверки нужны все три: Client ID, Client Secret и Refresh token",
+                        "the check needs all three: Client ID, Client Secret and Refresh token"
+                    ),
                 ));
             };
             let (c, v) = send(
@@ -676,11 +727,29 @@ async fn run_check(
             )
             .await?;
             if (200..300).contains(&c) && v["access_token"].is_string() {
-                res(true, "Spotify выдал токен доступа")
+                res(
+                    true,
+                    crate::tr!(
+                        "Spotify выдал токен доступа",
+                        "Spotify issued an access token"
+                    ),
+                )
             } else {
                 match v["error"].as_str() {
-                    Some("invalid_client") => res(false, "Client ID или Client Secret не приняты"),
-                    Some("invalid_grant") => res(false, "Refresh token не принят"),
+                    Some("invalid_client") => res(
+                        false,
+                        crate::tr!(
+                            "Client ID или Client Secret не приняты",
+                            "Client ID or Client Secret is not accepted"
+                        ),
+                    ),
+                    Some("invalid_grant") => res(
+                        false,
+                        crate::tr!(
+                            "Refresh token не принят",
+                            "the Refresh token is not accepted"
+                        ),
+                    ),
                     _ => res(false, status_text(c, err_code(&v).as_deref())),
                 }
             }
@@ -697,10 +766,22 @@ async fn run_check(
                 .timeout(Duration::from_secs(12))
                 .send()
                 .await
-                .map_err(|e| anyhow::anyhow!("нет связи с сервером MCP: {}", net_reason(&e)))?;
+                .map_err(|e| {
+                    anyhow::anyhow!(crate::tr!(
+                        "нет связи с сервером MCP: {}",
+                        "cannot reach the MCP server: {}",
+                        net_reason(&e)
+                    ))
+                })?;
             let c = r.status().as_u16();
             if (200..300).contains(&c) {
-                res(true, "сервер MCP принял токен")
+                res(
+                    true,
+                    crate::tr!(
+                        "сервер MCP принял токен",
+                        "the MCP server accepted the token"
+                    ),
+                )
             } else {
                 res(false, status_text(c, None))
             }
@@ -711,7 +792,14 @@ async fn run_check(
                     .bearer_auth(key),
             )
             .await?;
-            simple(c, &v, "Home Assistant принял токен")
+            simple(
+                c,
+                &v,
+                &crate::tr!(
+                    "Home Assistant принял токен",
+                    "Home Assistant accepted the token"
+                ),
+            )
         }
     })
 }
@@ -835,14 +923,20 @@ async fn keys_guard(State(ctx): State<KCtx>, req: Request, next: Next) -> Respon
     if !local_host(host) {
         return err(
             StatusCode::FORBIDDEN,
-            "адрес страницы не из локальной сети",
+            &crate::tr!(
+                "адрес страницы не из локальной сети",
+                "the page address is not on the local network"
+            ),
             "host",
         );
     }
     if !same_origin(h) {
         return err(
             StatusCode::FORBIDDEN,
-            "запрос не со страницы колонки",
+            &crate::tr!(
+                "запрос не со страницы колонки",
+                "the request is not from the speaker page"
+            ),
             "origin",
         );
     }
@@ -854,7 +948,10 @@ async fn keys_guard(State(ctx): State<KCtx>, req: Request, next: Next) -> Respon
             let s = u.saturating_duration_since(Instant::now()).as_secs() + 1;
             return err(
                 StatusCode::TOO_MANY_REQUESTS,
-                &format!("много неверных паролей, подождите {s} с"),
+                &crate::tr!(
+                    "много неверных паролей, подождите {s} с",
+                    "too many wrong passwords, wait {s} s"
+                ),
                 "locked",
             );
         }
@@ -862,7 +959,10 @@ async fn keys_guard(State(ctx): State<KCtx>, req: Request, next: Next) -> Respon
     let Some(pw) = current_password(&ctx.rt.cfg.control) else {
         return err(
             StatusCode::FORBIDDEN,
-            "пароль раздела не задан: перезапустите dotvoice, он создастся",
+            &crate::tr!(
+                "пароль раздела не задан: перезапустите dotvoice, он создастся",
+                "the section password is not set: restart dotvoice and it will be created"
+            ),
             "nopassword",
         );
     };
@@ -874,7 +974,10 @@ async fn keys_guard(State(ctx): State<KCtx>, req: Request, next: Next) -> Respon
     if given.is_empty() {
         return err(
             StatusCode::FORBIDDEN,
-            "нужен пароль раздела «Ключи»",
+            &crate::tr!(
+                "нужен пароль раздела «Ключи»",
+                "the Keys section password is needed"
+            ),
             "password",
         );
     }
@@ -884,9 +987,19 @@ async fn keys_guard(State(ctx): State<KCtx>, req: Request, next: Next) -> Respon
         if f.count >= MAX_FAILS {
             f.count = 0;
             f.until = Some(Instant::now() + LOCK);
-            tracing::warn!("ключи: {MAX_FAILS} неверных паролей подряд, вход закрыт на минуту");
+            tracing::warn!(
+                "{}",
+                crate::tr!(
+                    "ключи: {MAX_FAILS} неверных паролей подряд, вход закрыт на минуту",
+                    "keys: {MAX_FAILS} wrong passwords in a row, locked for a minute"
+                )
+            );
         }
-        return err(StatusCode::FORBIDDEN, "неверный пароль", "password");
+        return err(
+            StatusCode::FORBIDDEN,
+            &crate::tr!("неверный пароль", "wrong password"),
+            "password",
+        );
     }
     {
         let mut f = ctx.lock.lock().unwrap_or_else(|e| e.into_inner());
@@ -941,7 +1054,7 @@ async fn after_change(ctx: &KCtx, k: &KeyInfo, value: &str) -> Value {
         tokio::spawn(async move { rt.mcp.refresh_all().await });
     }
     // В лог — только имя переменной.
-    tracing::info!(env = %k.env, "ключи: значение заменено со страницы");
+    tracing::info!(env = %k.env, "{}", crate::tr!("ключи: значение заменено со страницы", "keys: a value was replaced from the page"));
     let path = env_file(&ctx.rt.cfg.control);
     let meta = meta_read(&ctx.rt);
     json!({"key": entry(&path, &meta, k), "restart": k.apply == Apply::Restart})
@@ -951,7 +1064,10 @@ async fn save(State(ctx): State<KCtx>, Json(req): Json<SaveReq>) -> Response {
     let Some(k) = find(&ctx.rt, &req.env) else {
         return err(
             StatusCode::BAD_REQUEST,
-            "такой ключ со страницы не меняется",
+            &crate::tr!(
+                "такой ключ со страницы не меняется",
+                "this key cannot be changed from the page"
+            ),
             "env",
         );
     };
@@ -962,7 +1078,10 @@ async fn save(State(ctx): State<KCtx>, Json(req): Json<SaveReq>) -> Response {
     if k.env == PASSWORD_ENV && value.len() < 8 {
         return err(
             StatusCode::BAD_REQUEST,
-            "пароль не короче 8 символов",
+            &crate::tr!(
+                "пароль не короче 8 символов",
+                "the password must be at least 8 characters"
+            ),
             "value",
         );
     }
@@ -973,7 +1092,11 @@ async fn save(State(ctx): State<KCtx>, Json(req): Json<SaveReq>) -> Response {
     match r {
         Ok(Ok(())) => Json(after_change(&ctx, &k, &value).await).into_response(),
         Ok(Err(e)) => err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{e:#}"), "io"),
-        Err(_) => err(StatusCode::INTERNAL_SERVER_ERROR, "сбой записи", "io"),
+        Err(_) => err(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            &crate::tr!("сбой записи", "write failure"),
+            "io",
+        ),
     }
 }
 
@@ -981,7 +1104,10 @@ async fn rollback_h(State(ctx): State<KCtx>, Json(req): Json<SaveReq>) -> Respon
     let Some(k) = find(&ctx.rt, &req.env) else {
         return err(
             StatusCode::BAD_REQUEST,
-            "такой ключ со страницы не меняется",
+            &crate::tr!(
+                "такой ключ со страницы не меняется",
+                "this key cannot be changed from the page"
+            ),
             "env",
         );
     };
@@ -990,7 +1116,11 @@ async fn rollback_h(State(ctx): State<KCtx>, Json(req): Json<SaveReq>) -> Respon
     match tokio::task::spawn_blocking(move || rollback(&path, &env)).await {
         Ok(Ok(v)) => Json(after_change(&ctx, &k, &v).await).into_response(),
         Ok(Err(e)) => err(StatusCode::BAD_REQUEST, &format!("{e:#}"), "noprev"),
-        Err(_) => err(StatusCode::INTERNAL_SERVER_ERROR, "сбой записи", "io"),
+        Err(_) => err(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            &crate::tr!("сбой записи", "write failure"),
+            "io",
+        ),
     }
 }
 
@@ -998,7 +1128,10 @@ async fn check_h(State(ctx): State<KCtx>, Json(req): Json<SaveReq>) -> Response 
     let Some(k) = find(&ctx.rt, &req.env) else {
         return err(
             StatusCode::BAD_REQUEST,
-            "такой ключ со страницы не меняется",
+            &crate::tr!(
+                "такой ключ со страницы не меняется",
+                "this key cannot be changed from the page"
+            ),
             "env",
         );
     };
@@ -1017,11 +1150,17 @@ async fn check_h(State(ctx): State<KCtx>, Json(req): Json<SaveReq>) -> Response 
             .or_else(|| read_value(&env_file(&ctx.rt.cfg.control), &k.env))
         {
             Some(v) => v,
-            None => return Json(json!(res(false, "ключ не задан"))).into_response(),
+            None => {
+                return Json(json!(res(
+                    false,
+                    crate::tr!("ключ не задан", "the key is not set")
+                )))
+                .into_response();
+            }
         },
     };
     let r = check(&k, &value, &ctx.bases, &ctx.http).await;
-    tracing::info!(env = %k.env, ok = r.ok, "ключи: проверка");
+    tracing::info!(env = %k.env, ok = r.ok, "{}", crate::tr!("ключи: проверка", "keys: check"));
     Json(json!(r)).into_response()
 }
 

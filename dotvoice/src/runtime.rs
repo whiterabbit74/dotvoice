@@ -237,7 +237,11 @@ impl Runtime {
                 Err(e) => {
                     tracing::warn!(
                         timezone = %saved,
-                        "state.json: неверный часовой пояс ({e:#}), беру из dotvoice.toml"
+                        "{}",
+                        crate::tr!(
+                            "state.json: неверный часовой пояс ({e:#}), беру из dotvoice.toml",
+                            "state.json: invalid time zone ({e:#}), using the one from dotvoice.toml"
+                        )
                     );
                     (base_tz, base_tz_name.clone())
                 }
@@ -250,13 +254,22 @@ impl Runtime {
             .or_else(|| {
                 stored
                     .bundles
-                    .map(|b| crate::bundles::Library::from_bundles(&b, ("Основная", "Запасная")))
+                    .map(|b| {
+                        crate::bundles::Library::from_bundles(
+                            &b,
+                            (&crate::tr!("Основная", "Main"), &crate::tr!("Запасная", "Fallback")),
+                        )
+                    })
             })
             .filter(|l| match l.validate(&cfg) {
                 Ok(()) => true,
                 Err(e) => {
                     tracing::warn!(
-                        "bundles.json не подходит к dotvoice.toml ({e:#}), связки из toml"
+                        "{}",
+                        crate::tr!(
+                            "bundles.json не подходит к dotvoice.toml ({e:#}), связки из toml",
+                            "bundles.json does not fit dotvoice.toml ({e:#}), engine bundles from the toml"
+                        )
                     );
                     false
                 }
@@ -338,7 +351,13 @@ impl Runtime {
                     return;
                 };
                 term.recv().await;
-                tracing::info!("SIGTERM: сохраняю состояние и выхожу");
+                tracing::info!(
+                    "{}",
+                    crate::tr!(
+                        "SIGTERM: сохраняю состояние и выхожу",
+                        "SIGTERM: saving state and exiting"
+                    )
+                );
                 if sysmon {
                     sm.save_on_exit();
                 }
@@ -432,7 +451,11 @@ impl Runtime {
             c.timezone = saved;
             self.state.save(STATE_FILE, &*c);
         }
-        tracing::info!(timezone = %name, "часовой пояс изменён");
+        tracing::info!(
+            timezone = %name,
+            "{}",
+            crate::tr!("часовой пояс изменён", "time zone changed")
+        );
         Ok(name)
     }
 
@@ -483,7 +506,11 @@ impl Runtime {
             // Поставленный вручную (не совпадает с местом) не трогаем.
             self.set_timezone(None)?;
         }
-        tracing::info!(location = ?loc.as_ref().map(|l| &l.name), "место колонки изменено");
+        tracing::info!(
+            location = ?loc.as_ref().map(|l| &l.name),
+            "{}",
+            crate::tr!("место колонки изменено", "speaker location changed")
+        );
         Ok(())
     }
 
@@ -493,7 +520,14 @@ impl Runtime {
         let mut c = self.control.lock().unwrap();
         c.clock_auto_sync = Some(on);
         self.state.save(STATE_FILE, &*c);
-        tracing::info!(auto_sync = on, "автосинхронизация часов изменена");
+        tracing::info!(
+            auto_sync = on,
+            "{}",
+            crate::tr!(
+                "автосинхронизация часов изменена",
+                "clock auto-sync changed"
+            )
+        );
     }
 
     /// Текущее время колонки, часовой пояс и состояние синхронизации для UI/API.
@@ -591,7 +625,7 @@ impl Runtime {
                 continue;
             }
             was = now;
-            tracing::info!(night = now, "ночной режим");
+            tracing::info!(night = now, "{}", crate::tr!("ночной режим", "night mode"));
             // Ночь только убавляет до ночного уровня, утро только прибавляет до
             // дневного: громкость, выставленную человеком в нужную сторону, не трогаем.
             let (min, max) = if now {
@@ -652,7 +686,14 @@ impl Runtime {
     /// Оповещение на телефон с учётом ночной тишины.
     pub fn notify(&self, kind: &str, title: &str, message: &str) {
         if self.cfg.night.quiet_notify && self.is_night() {
-            tracing::info!(kind, "ночь: оповещение не отправлено");
+            tracing::info!(
+                kind,
+                "{}",
+                crate::tr!(
+                    "ночь: оповещение не отправлено",
+                    "night: notification not sent"
+                )
+            );
             return;
         }
         self.notifier.send(kind, title, message);
@@ -684,8 +725,13 @@ impl Runtime {
         }
         let tmp = p.with_extension("tmp");
         std::fs::write(&tmp, if on { "on\n" } else { "off\n" })?;
-        std::fs::rename(&tmp, p).with_context(|| format!("запись {}", p.display()))?;
-        tracing::info!(on, "режим ассистента изменён");
+        std::fs::rename(&tmp, p)
+            .with_context(|| crate::tr!("запись {}", "writing {}", p.display()))?;
+        tracing::info!(
+            on,
+            "{}",
+            crate::tr!("режим ассистента изменён", "assistant mode changed")
+        );
         Ok(())
     }
 
@@ -738,9 +784,12 @@ impl Runtime {
                 }
             }
             _ => {
-                let b = self
-                    .bundle(slot)
-                    .ok_or_else(|| anyhow::anyhow!("запасная связка не задана"))?;
+                let b = self.bundle(slot).ok_or_else(|| {
+                    anyhow::anyhow!(crate::tr!(
+                        "запасная связка не задана",
+                        "no fallback bundle set"
+                    ))
+                })?;
                 let c = self.cfg_with_tz(b.apply(&self.cfg)?);
                 Engine::build(&c, b.engine, self.ha.clone())?
             }
@@ -807,8 +856,8 @@ impl Runtime {
             crate::bundles::Library::from_bundles(
                 &b,
                 (
-                    &format!("Из dotvoice.toml ({})", c.engine.as_str()),
-                    &format!("Из dotvoice.toml ({backup})"),
+                    &format!("dotvoice.toml ({})", c.engine.as_str()),
+                    &format!("dotvoice.toml ({backup})"),
                 ),
             ),
             false,
@@ -823,10 +872,10 @@ impl Runtime {
         };
         b.primary
             .apply(&self.cfg)
-            .map_err(|e| anyhow::anyhow!("основная: {e:#}"))?;
+            .map_err(|e| anyhow::anyhow!(crate::tr!("основная: {e:#}", "main: {e:#}")))?;
         if let Some(x) = &b.backup {
             x.apply(&self.cfg)
-                .map_err(|e| anyhow::anyhow!("запасная: {e:#}"))?;
+                .map_err(|e| anyhow::anyhow!(crate::tr!("запасная: {e:#}", "fallback: {e:#}")))?;
         }
         let cur = self.library.lock().unwrap().clone();
         self.set_library(Some(crate::bundles::Library::with_bundles(cur.as_ref(), b)))
@@ -849,7 +898,7 @@ impl Runtime {
         self.engines.lock().unwrap().clear();
         self.mark_up_slot(Slot::Primary);
         self.mark_up_slot(Slot::Backup);
-        tracing::info!("связки сохранены");
+        tracing::info!("{}", crate::tr!("связки сохранены", "engine bundles saved"));
         Ok(())
     }
 
@@ -939,8 +988,8 @@ impl Runtime {
     pub fn slot_label(&self, slot: Slot) -> String {
         let kind = self.slot_kind(slot).map(|k| k.as_str()).unwrap_or("?");
         match self.role(slot) {
-            "primary" => format!("основная ({kind})"),
-            "backup" => format!("запасная ({kind})"),
+            "primary" => crate::tr!("основная ({kind})", "main ({kind})"),
+            "backup" => crate::tr!("запасная ({kind})", "fallback ({kind})"),
             _ => kind.to_string(),
         }
     }
@@ -1008,7 +1057,10 @@ impl Runtime {
             let reason = down
                 .map(|d| d.reason.clone())
                 .or_else(|| problems.first().map(|p| p.text.clone()))
-                .or_else(|| paid_blocked.then(|| "лимит трат исчерпан".to_string()));
+                .or_else(|| {
+                    paid_blocked
+                        .then(|| crate::tr!("лимит трат исчерпан", "spending limit reached"))
+                });
             json!({
                 "engine": bundle.engine.as_str(),
                 "ok": reason.is_none(),
@@ -1121,9 +1173,7 @@ impl Runtime {
         if let Some(m) = self.memory.prompt_block() {
             v.push(("Что попросили запомнить", m));
         }
-        if self.auto_language() {
-            v.push(("Язык", crate::lang::reply_rule(self.languages())));
-        }
+        v.push(("Язык", self.language_rule()));
         v.extend(self.context_parts());
         v
     }
@@ -1142,6 +1192,15 @@ impl Runtime {
     }
 
     // ---------- языки ----------
+
+    /// Правило языка ответа для модели: по фразе (auto) или заданный `language`.
+    pub fn language_rule(&self) -> String {
+        if self.auto_language() {
+            crate::lang::reply_rule(self.languages())
+        } else {
+            crate::lang::answer_in(&self.cfg.language)
+        }
+    }
 
     pub fn auto_language(&self) -> bool {
         self.cfg.language == "auto"
@@ -1163,14 +1222,16 @@ impl Runtime {
 }
 
 /// Realtime-движки говорят сами: подсказка про интонацию вместо тегов.
-const REALTIME_VOICE: &str = "Ты говоришь голосом, тебя слушают. Интонация живая и \
-    естественная: тепло, удивление, сочувствие, улыбка в голосе — там, где это к месту, \
-    без перебора и без театральности.";
+const REALTIME_VOICE: &str = "You speak with a voice and people listen. Keep the intonation \
+    lively and natural: warmth, surprise, sympathy, a smile in the voice where it fits, \
+    without overdoing it or theatrics.";
 
 fn resolve_tz(spec: Option<&str>) -> Result<(TimeZone, String)> {
     match spec {
         Some(t) => {
-            let tz = TimeZone::get(t).with_context(|| format!("неизвестный часовой пояс {t}"))?;
+            let tz = TimeZone::get(t).with_context(|| {
+                crate::tr!("неизвестный часовой пояс {t}", "unknown time zone {t}")
+            })?;
             let name = tz.iana_name().unwrap_or(t).to_string();
             Ok((tz, name))
         }
@@ -1221,11 +1282,36 @@ mod tests {
         let s = rt.instructions(&rt.cfg.gemini_live.instructions);
         assert!(s.starts_with("Общий"));
         assert!(!s.contains("Свой"));
-        assert!(s.contains("Интонация"));
+        assert!(s.contains("intonation"));
         // Общий пуст — свой промпт движка.
         let c = Config::parse("engine = \"mock\"\n[pipeline.llm]\nsystem_prompt = \"\"\n").unwrap();
         let rt = Runtime::in_memory(c);
         assert!(rt.instructions("Свой").starts_with("Свой"));
+    }
+
+    #[test]
+    fn default_prompts_follow_language() {
+        for (lang, rule) in [
+            ("en-US", "Answer in English."),
+            ("ru-RU", "Answer in Russian."),
+        ] {
+            let c = Config::parse(&format!("engine = \"mock\"\nlanguage = \"{lang}\"\n")).unwrap();
+            let rt = Runtime::in_memory(c);
+            for own in [
+                &rt.cfg.gemini_live.instructions,
+                &rt.cfg.openai_realtime.instructions,
+            ] {
+                let s = rt.instructions(own);
+                assert!(s.contains(rule), "{lang}: {s}");
+                assert!(!s.contains("по-русски"), "{lang}: {s}");
+            }
+        }
+        let c = Config::parse("engine = \"mock\"\nlanguage = \"auto\"\n").unwrap();
+        let rt = Runtime::in_memory(c);
+        assert!(
+            rt.instructions("")
+                .contains("Answer in the language the user speaks")
+        );
     }
 
     #[test]

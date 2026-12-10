@@ -181,7 +181,8 @@ impl Default for GeminiSection {
             thinking_level: None,
             async_tools: None,
             voice: None,
-            instructions: "Ты голосовой ассистент в умной колонке. Отвечай коротко и разговорно."
+            instructions: "You are a voice assistant in a smart speaker. Answer briefly and \
+                           conversationally."
                 .into(),
             api_key_env: "GEMINI_API_KEY".into(),
             home_assistant_tool: true,
@@ -480,7 +481,8 @@ impl Default for RealtimeSection {
             url: "wss://api.openai.com/v1/realtime".into(),
             model: "gpt-realtime-2.1".into(),
             voice: "marin".into(),
-            instructions: "Ты голосовой ассистент в умной колонке. Отвечай коротко, по-русски."
+            instructions: "You are a voice assistant in a smart speaker. Answer briefly and \
+                           conversationally."
                 .into(),
             api_key_env: "OPENAI_API_KEY".into(),
             vad: "semantic_vad".into(),
@@ -567,18 +569,19 @@ pub enum LlmProvider {
     Anthropic,
 }
 
-/// Промпт по умолчанию: общий для pipeline и realtime-движков.
-pub const DEFAULT_SYSTEM_PROMPT: &str = "Ты голосовой ассистент в умной колонке. Тебя слушают, а не читают.
+/// Промпт по умолчанию: общий для pipeline и realtime-движков. Язык ответа
+/// он не называет: его добавляет правило из `language` (lang::answer_in).
+pub const DEFAULT_SYSTEM_PROMPT: &str = "You are a voice assistant in a smart speaker. People hear you, they don't read you.
 
-Как отвечать:
-- Коротко: обычно одна-две фразы. Подробнее — только если попросили.
-- Разговорно и по-русски, без списков, разметки, ссылок и эмодзи.
-- Числа, время, даты, единицы и сокращения пиши так, как их произносят: «двадцать три градуса», «в семь тридцать», «сто километров в час».
-- После команды (музыка, таймер, громкость, свет) — короткое подтверждение, без пересказа того, что сделал.
-- Нужен свежий факт (погода, новости, курсы, расписания, счёт матча) — ищи, не выдумывай. Не знаешь и не нашёл — так и скажи.
-- Вопрос неясен — коротко переспроси.
+How to answer:
+- Briefly: usually one or two sentences. More only when asked.
+- Conversationally, with no lists, markup, links or emoji.
+- Write numbers, times, dates, units and abbreviations the way they are spoken: \"twenty-three degrees\", \"at seven thirty\", \"a hundred kilometers an hour\".
+- After a command (music, timer, volume, lights), confirm it briefly; don't retell what you did.
+- For a fresh fact (weather, news, rates, schedules, a match score), search; don't make it up. If you don't know and didn't find it, say so.
+- If the question is unclear, briefly ask again.
 
-Характер: дружелюбный и спокойный, с лёгким юмором, без заискивания и без лишних извинений.";
+Character: friendly and calm, with light humor, no fawning and no needless apologies.";
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -1339,14 +1342,16 @@ pub struct Scene {
 
 impl Config {
     pub fn load(path: &Path) -> Result<Self> {
-        let text = std::fs::read_to_string(path)
-            .with_context(|| format!("чтение конфига {}", path.display()))?;
+        let text = std::fs::read_to_string(path).with_context(|| {
+            crate::tr!("чтение конфига {}", "reading the config {}", path.display())
+        })?;
         // Плюс изменения со страницы из state_dir/settings.json.
         crate::settings::load_with_overlay(&text)
     }
 
     pub fn parse(text: &str) -> Result<Self> {
-        let c: Config = toml::from_str(text).context("разбор конфига")?;
+        let c: Config =
+            toml::from_str(text).context(crate::trs!("разбор конфига", "parsing the config"))?;
         c.validate()?;
         Ok(c)
     }
@@ -1355,7 +1360,10 @@ impl Config {
         match self.engine {
             EngineKind::Chatgpt | EngineKind::ChatgptDot => {
                 if self.chatgpt.auth_file.is_none() {
-                    bail!("[chatgpt] auth_file обязателен для engine = chatgpt/chatgpt_dot");
+                    bail!(crate::tr!(
+                        "[chatgpt] auth_file обязателен для engine = chatgpt/chatgpt_dot",
+                        "[chatgpt] auth_file is required for engine = chatgpt/chatgpt_dot"
+                    ));
                 }
                 if self.engine == EngineKind::ChatgptDot {
                     let id = self.chatgpt.dot_id.as_deref().unwrap_or("");
@@ -1367,22 +1375,34 @@ impl Config {
                                 .all(|c| c.is_ascii_alphanumeric() || "-_~".contains(c))
                     });
                     if !ok {
-                        bail!("[chatgpt] dot_id должен быть вида <account_id>~<dot_id>");
+                        bail!(crate::tr!(
+                            "[chatgpt] dot_id должен быть вида <account_id>~<dot_id>",
+                            "[chatgpt] dot_id must look like <account_id>~<dot_id>"
+                        ));
                     }
                 }
             }
             EngineKind::Pipeline
                 if (self.pipeline.vad_rms <= 0.0 || self.pipeline.vad_rms >= 1.0) =>
             {
-                bail!("[pipeline] vad_rms должен быть между 0 и 1");
+                bail!(crate::tr!(
+                    "[pipeline] vad_rms должен быть между 0 и 1",
+                    "[pipeline] vad_rms must be between 0 and 1"
+                ));
             }
             _ => {}
         }
         if self.language != "auto" && self.language.trim().is_empty() {
-            bail!("language: BCP-47 (ru-RU) или auto");
+            bail!(crate::tr!(
+                "language: BCP-47 (ru-RU) или auto",
+                "language: BCP-47 (en-US) or auto"
+            ));
         }
         if self.assistant.languages.is_empty() {
-            bail!("[assistant] languages не может быть пустым");
+            bail!(crate::tr!(
+                "[assistant] languages не может быть пустым",
+                "[assistant] languages cannot be empty"
+            ));
         }
         if let Some(tz) = &self.assistant.timezone {
             jiff::tz::TimeZone::get(tz).map_err(|e| anyhow!("[assistant] timezone {tz}: {e}"))?;
@@ -1390,21 +1410,36 @@ impl Config {
         if self.pipeline.tts.provider == TtsProvider::Command
             && self.pipeline.tts.command.is_empty()
         {
-            bail!("[pipeline.tts] provider = command требует command = [\"программа\", ...]");
+            bail!(crate::tr!(
+                "[pipeline.tts] provider = command требует command = [\"программа\", ...]",
+                "[pipeline.tts] provider = command needs command = [\"program\", ...]"
+            ));
         }
         if self.budget.enabled && (self.budget.daily_usd < 0.0 || self.budget.monthly_usd < 0.0) {
-            bail!("[budget] лимиты не могут быть отрицательными");
+            bail!(crate::tr!(
+                "[budget] лимиты не могут быть отрицательными",
+                "[budget] limits cannot be negative"
+            ));
         }
         self.validate_features()?;
         if self.music.enabled {
             if !self.home_assistant.enabled {
-                bail!("[music] работает через Home Assistant: включите [home_assistant]");
+                bail!(crate::tr!(
+                    "[music] работает через Home Assistant: включите [home_assistant]",
+                    "[music] works through Home Assistant: turn on [home_assistant]"
+                ));
             }
             if self.music.player_for("").is_none() && self.music.players.is_empty() {
-                bail!("[music] задайте default_player или players");
+                bail!(crate::tr!(
+                    "[music] задайте default_player или players",
+                    "[music] set default_player or players"
+                ));
             }
             if !self.music.service.contains('.') {
-                bail!("[music] service должен быть вида domain.service");
+                bail!(crate::tr!(
+                    "[music] service должен быть вида domain.service",
+                    "[music] service must look like domain.service"
+                ));
             }
         }
         Ok(())
@@ -1413,35 +1448,62 @@ impl Config {
     fn validate_features(&self) -> Result<()> {
         if self.airplay.enabled {
             if !self.media.enabled {
-                bail!("[airplay] нужен [media] enabled = true");
+                bail!(crate::tr!(
+                    "[airplay] нужен [media] enabled = true",
+                    "[airplay] needs [media] enabled = true"
+                ));
             }
             if self.airplay.pipe.trim().is_empty() {
-                bail!("[airplay] pipe пустой");
+                bail!(crate::tr!(
+                    "[airplay] pipe пустой",
+                    "[airplay] pipe is empty"
+                ));
             }
             if self.airplay.name.trim().is_empty() {
-                bail!("[airplay] name пустой");
+                bail!(crate::tr!(
+                    "[airplay] name пустой",
+                    "[airplay] name is empty"
+                ));
             }
             if !(1..=60).contains(&self.airplay.idle_s) {
-                bail!("[airplay] idle_s от 1 до 60");
+                bail!(crate::tr!(
+                    "[airplay] idle_s от 1 до 60",
+                    "[airplay] idle_s from 1 to 60"
+                ));
             }
         }
         if self.spotify.enabled {
             if !self.media.enabled {
-                bail!("[spotify] нужен [media] enabled = true");
+                bail!(crate::tr!(
+                    "[spotify] нужен [media] enabled = true",
+                    "[spotify] needs [media] enabled = true"
+                ));
             }
             if self.spotify.pipe.trim().is_empty() {
-                bail!("[spotify] pipe пустой");
+                bail!(crate::tr!(
+                    "[spotify] pipe пустой",
+                    "[spotify] pipe is empty"
+                ));
             }
             if self.spotify.name.trim().is_empty() {
-                bail!("[spotify] name пустой");
+                bail!(crate::tr!(
+                    "[spotify] name пустой",
+                    "[spotify] name is empty"
+                ));
             }
             if !(1..=60).contains(&self.spotify.idle_s) {
-                bail!("[spotify] idle_s от 1 до 60");
+                bail!(crate::tr!(
+                    "[spotify] idle_s от 1 до 60",
+                    "[spotify] idle_s from 1 to 60"
+                ));
             }
         }
         for k in self.assistant.follow_up.keys() {
             if EngineKind::parse(k).is_none() {
-                bail!("[assistant] follow_up: неизвестный движок {k}");
+                bail!(crate::tr!(
+                    "[assistant] follow_up: неизвестный движок {k}",
+                    "[assistant] follow_up: unknown engine {k}"
+                ));
             }
         }
         if let Some(t) = &self.gemini_live.thinking_level
@@ -1451,13 +1513,17 @@ impl Config {
         }
         for s in self.media.radio.iter().chain(&self.media.podcasts) {
             if !(s.url.starts_with("http://") || s.url.starts_with("https://")) {
-                bail!(
+                bail!(crate::tr!(
                     "[media] {}: url должен начинаться с http:// или https://",
+                    "[media] {}: url must start with http:// or https://",
                     s.name
-                );
+                ));
             }
             if s.name.trim().is_empty() {
-                bail!("[media] у станции/подкаста пустое name");
+                bail!(crate::tr!(
+                    "[media] у станции/подкаста пустое name",
+                    "[media] a station or podcast has an empty name"
+                ));
             }
         }
         if !(0.0..=1.0).contains(&self.media.sound_gain) {
@@ -1465,34 +1531,53 @@ impl Config {
         }
         if self.mcp.enabled {
             if !(1..=120).contains(&self.mcp.timeout_s) {
-                bail!("[mcp] timeout_s: от 1 до 120");
+                bail!(crate::tr!(
+                    "[mcp] timeout_s: от 1 до 120",
+                    "[mcp] timeout_s: from 1 to 120"
+                ));
             }
             if !(200..=32_000).contains(&self.mcp.max_result_chars) {
-                bail!("[mcp] max_result_chars: от 200 до 32000");
+                bail!(crate::tr!(
+                    "[mcp] max_result_chars: от 200 до 32000",
+                    "[mcp] max_result_chars: from 200 to 32000"
+                ));
             }
             let mut names = std::collections::HashSet::new();
             for s in &self.mcp.servers {
                 let n = s.name.trim();
                 if n.is_empty()
                     || n.len() > 32
-                    || !n
-                        .chars()
-                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+                    || !n.chars().all(|c| {
+                        c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-'
+                    })
                 {
-                    bail!("[mcp] имя сервера «{}»: 1..32 знаков (a-z, 0-9, _, -)", s.name);
+                    bail!(crate::tr!(
+                        "[mcp] имя сервера «{}»: 1..32 знаков (a-z, 0-9, _, -)",
+                        "[mcp] server name \"{}\": 1..32 characters (a-z, 0-9, _, -)",
+                        s.name
+                    ));
                 }
                 if !names.insert(n.to_string()) {
-                    bail!("[mcp] сервер «{n}» указан дважды");
+                    bail!(crate::tr!(
+                        "[mcp] сервер «{n}» указан дважды",
+                        "[mcp] server \"{n}\" is listed twice"
+                    ));
                 }
                 if !(s.url.starts_with("http://") || s.url.starts_with("https://")) {
-                    bail!("[mcp] {n}: url должен начинаться с http:// или https://");
+                    bail!(crate::tr!(
+                        "[mcp] {n}: url должен начинаться с http:// или https://",
+                        "[mcp] {n}: url must start with http:// or https://"
+                    ));
                 }
             }
         }
         if self.night.enabled {
             for (k, v) in [("start", &self.night.start), ("end", &self.night.end)] {
                 if crate::intents::clock(v).is_none() {
-                    bail!("[night] {k} должен быть ЧЧ:ММ");
+                    bail!(crate::tr!(
+                        "[night] {k} должен быть ЧЧ:ММ",
+                        "[night] {k} must be HH:MM"
+                    ));
                 }
             }
         }
@@ -1505,27 +1590,45 @@ impl Config {
         .flatten()
         {
             if v > 10 {
-                bail!("[night] громкость 0..10");
+                bail!(crate::tr!(
+                    "[night] громкость 0..10",
+                    "[night] volume 0..10"
+                ));
             }
         }
         if self.weather.latitude.is_some() != self.weather.longitude.is_some() {
-            bail!("[weather] задайте и latitude, и longitude");
+            bail!(crate::tr!(
+                "[weather] задайте и latitude, и longitude",
+                "[weather] set both latitude and longitude"
+            ));
         }
         for sc in &self.scenes {
             let n = &sc.name;
             if n.trim().is_empty() || sc.phrases.is_empty() {
-                bail!("[[scenes]] нужны name и phrases");
+                bail!(crate::tr!(
+                    "[[scenes]] нужны name и phrases",
+                    "[[scenes]] needs name and phrases"
+                ));
             }
             if (sc.calendar.is_some() || !sc.ha.is_empty()) && !self.home_assistant.enabled {
-                bail!("сценарий {n}: calendar/ha требуют [home_assistant]");
+                bail!(crate::tr!(
+                    "сценарий {n}: calendar/ha требуют [home_assistant]",
+                    "scene {n}: calendar/ha need [home_assistant]"
+                ));
             }
             if let Some(s) = &sc.sound
                 && crate::media::SoundKind::parse(s).is_none()
             {
-                bail!("сценарий {n}: неизвестный звук {s}");
+                bail!(crate::tr!(
+                    "сценарий {n}: неизвестный звук {s}",
+                    "scene {n}: unknown sound {s}"
+                ));
             }
             if sc.volume.is_some_and(|v| v > 10) {
-                bail!("сценарий {n}: volume 0..10");
+                bail!(crate::tr!(
+                    "сценарий {n}: volume 0..10",
+                    "scene {n}: volume 0..10"
+                ));
             }
             if let Some(r) = &sc.radio
                 && !self.media.radio_catalog
@@ -1533,12 +1636,18 @@ impl Config {
                 && !(self.media.builtin_radio
                     && crate::media::find_station(&crate::radio::builtin(), r).is_some())
             {
-                bail!("сценарий {n}: нет станции {r} в [[media.radio]]");
+                bail!(crate::tr!(
+                    "сценарий {n}: нет станции {r} в [[media.radio]]",
+                    "scene {n}: no station {r} in [[media.radio]]"
+                ));
             }
             if let Some(r) = &sc.podcast
                 && crate::media::find_station(&self.media.podcasts, r).is_none()
             {
-                bail!("сценарий {n}: нет подкаста {r} в [[media.podcasts]]");
+                bail!(crate::tr!(
+                    "сценарий {n}: нет подкаста {r} в [[media.podcasts]]",
+                    "scene {n}: no podcast {r} in [[media.podcasts]]"
+                ));
             }
         }
         Ok(())
@@ -1619,10 +1728,17 @@ fn secret_raw(env_name: &str) -> Option<String> {
 }
 
 pub fn secret(env_name: &str) -> Result<String> {
-    let v = secret_raw(env_name)
-        .ok_or_else(|| anyhow!("переменная окружения {env_name} не задана"))?;
+    let v = secret_raw(env_name).ok_or_else(|| {
+        anyhow!(crate::tr!(
+            "переменная окружения {env_name} не задана",
+            "environment variable {env_name} is not set"
+        ))
+    })?;
     if v.trim().is_empty() {
-        bail!("переменная окружения {env_name} пустая");
+        bail!(crate::tr!(
+            "переменная окружения {env_name} пустая",
+            "environment variable {env_name} is empty"
+        ));
     }
     Ok(v.trim().to_string())
 }

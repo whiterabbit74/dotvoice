@@ -30,7 +30,7 @@ dotvoice — ассистент поверх неё.
   ChatGPT, кнопка — Gemini с голосовыми командами (`[routes] button`).
 - Готовые конфиги других поставщиков: [deploy/profiles/](deploy/profiles/). Все
   настройки: [deploy/dotvoice.example.toml](deploy/dotvoice.example.toml). Подробно:
-  [docs/ENGINES.md](docs/ENGINES.md).
+  [docs/ENGINES.ru.md](docs/ENGINES.ru.md).
 
 ## Прежде чем начать
 
@@ -102,7 +102,7 @@ Echo Dot 2 (emOS)
 
 dotvoice изображает для прошивки контроллер EchoMuse прямо на колонке. Сторож
 (`tools/edge-autostart.sh`) запускает его при загрузке и перезапускает за секунды
-после падения или зависания. Подробно: [docs/ON-DEVICE.md](docs/ON-DEVICE.md).
+после падения или зависания. Подробно: [docs/ON-DEVICE.ru.md](docs/ON-DEVICE.ru.md).
 
 ## Обновление
 
@@ -127,12 +127,15 @@ for t in tools/tests/test_*.sh; do sh "$t"; done
 | Путь | Что |
 |---|---|
 | [docs/INSTALL.ru.md](docs/INSTALL.ru.md) | установка по шагам |
-| [docs/ENGINES.md](docs/ENGINES.md) | движки и провайдеры |
-| [docs/ON-DEVICE.md](docs/ON-DEVICE.md) | работа на колонке: сторож, файрвол, откат |
-| [docs/CONTROL.md](docs/CONTROL.md) | HTTP API, Home Assistant, Быстрые команды iPhone |
-| [docs/MEDIA.md](docs/MEDIA.md) | радио, звуки для сна, AirPlay |
+| [docs/ENGINES.ru.md](docs/ENGINES.ru.md) | движки и провайдеры |
+| [docs/ON-DEVICE.ru.md](docs/ON-DEVICE.ru.md) | работа на колонке: сторож, файрвол, откат |
+| [docs/CONTROL.ru.md](docs/CONTROL.ru.md) | HTTP API, Home Assistant, Быстрые команды iPhone |
+| [docs/MEDIA.ru.md](docs/MEDIA.ru.md) | радио, звуки для сна, AirPlay |
+| [docs/MUSIC.ru.md](docs/MUSIC.ru.md) | музыка голосом: Spotify, Apple Music через Music Assistant |
+| [docs/VOLUME.ru.md](docs/VOLUME.ru.md) | шкала громкости, выравнивание источников |
+| [docs/HARDWARE.ru.md](docs/HARDWARE.ru.md) | железо Echo Dot 2, сравнение со Станцией Лайт |
 | [docs/PROTOCOLS.md](docs/PROTOCOLS.md) | протоколы EchoMuse и ChatGPT |
-| [tools/wake/](tools/wake/) | обучение модели слова на своём голосе |
+| [tools/wake/README.ru.md](tools/wake/README.ru.md) | обучение модели слова на своём голосе |
 | `docs/AUDIT-*.md`, `docs/plan-*.md`, `docs/LOG.md` | аудиты, планы и журнал разработки |
 
 ## Лицензия

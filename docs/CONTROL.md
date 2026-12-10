@@ -1,104 +1,117 @@
-# Управление без терминала: голос, Home Assistant, iPhone
+# Control without a terminal: voice, web page, Home Assistant, iPhone
 
-## NOT DONE / NEEDS ATTENTION
+[Русская версия](CONTROL.ru.md)
 
-1. Не проверено с настоящим Home Assistant и iPhone. HTTP API и страница проверены тестами (`dotvoice/tests/stage4.rs`, `dotvoice/tests/web.rs`) и смоук-тестами в jsdom (`focus`, `picker`, `summary`); синтаксис JS проверен `node --check`.
-2. Правка настроек `dotvoice.toml` со страницы не сделана (кроме связок и радио): остальные настройки только показаны.
-3. HTTP без TLS. Доступ: только адреса локальной сети + токен. Не пробрасывать порт 7701 в интернет. Снаружи дома — только через VPN (WireGuard, Tailscale).
+The speaker's page and its HTTP API live on port 7701. Plain HTTP without TLS: only
+local network addresses plus a token get in. Don't forward port 7701 to the internet;
+from outside your home use a VPN (WireGuard, Tailscale).
 
-## Что можно переключать
+## What you can switch
 
-| Что | Голосом | Home Assistant | iPhone «Команды» |
+Voice commands work with `gemini_live`, `openai_realtime` and `pipeline` (not with
+the ChatGPT engines), in any language the model speaks.
+
+| What | By voice (examples) | Home Assistant | iPhone Shortcuts / API |
 |---|---|---|---|
-| Ассистент вкл/выкл | «выключи ассистента» (включить голосом нельзя: выключенный не слушает) | `switch.dotvoice_assistant` | `POST /api/mode` |
-| Движок | «переключись на gemini / chatgpt / конвейер / realtime», «переключись на обычный» | `input_select.dotvoice_engine` | `POST /api/engine` |
-| Таймер, будильник | «таймер на 10 минут», «разбуди в 7:30» | `rest_command.dotvoice_timer` | `POST /api/timers` |
-| Громкость | «громче», «громкость 5» | `rest_command.dotvoice_volume` | `POST /api/volume` |
-| Радио, подкаст, звуки для сна | «включи радио джаз на 30 минут», «включи подкаст …», «шум дождя на час», «стоп» | `rest_command` на `/api/media` (добавить по образцу) | `POST /api/media` |
-| Сценарий | «доброе утро», «спокойной ночи» | — | `GET /api/radio` | — | `{"stations":[{"name","url","aliases","fixed"}],"default":true,"catalog":true}`; `fixed` — из `dotvoice.toml` |
-| `PUT /api/radio` | `{"stations":[{"name":"…","url":"https://…","aliases":["…"]}]}` (без станций из toml) | как GET; 400 на HLS, повтор имени |
-| `DELETE /api/radio` | — | вернуть встроенный список |
-| `GET /api/radio/search?q=джаз` | — | `{"results":[{"name","url","codec","bitrate","country","tags"}]}` из radio-browser.info; 502, если каталог не ответил |
-| `POST /api/radio/play` | `{"name":"…","url":"https://…","minutes":30}` | `{"said":"…","now":{…}}` |
-| `POST /api/scene` |
-| Найти телефон | «где мой телефон» | — | `POST /api/find-phone` |
+| Assistant on/off | "turn the assistant off" (it can't be turned on by voice: off, it doesn't listen) | `switch.dotvoice_assistant` | `POST /api/mode` |
+| Engine | "switch to Gemini / ChatGPT / the pipeline / realtime", "switch back" | `input_select.dotvoice_engine` | `POST /api/engine` |
+| Timer, alarm | "a timer for 10 minutes", "wake me at 7:30" | `rest_command.dotvoice_timer` | `POST /api/timers` |
+| Volume | "louder", "volume 5" | `rest_command.dotvoice_volume` | `POST /api/volume` |
+| Radio, podcast, sleep sounds | "play jazz radio for 30 minutes", "play the podcast …", "rain sounds for an hour", "stop" | `rest_command` on `/api/media` | `POST /api/media` |
+| Scene | "good morning", "good night" | — | `POST /api/scene` |
+| Find the phone | "where is my phone" | — | `POST /api/find-phone` |
 
-Режим вкл/выкл — общий файл с хуком (`[control] mode_file` = `DOTVOICE_MODE_FILE`). `tools/mode.sh on|off` работает как раньше.
+## The page
+
+Address: `http://<speaker IP>:7701/`. `tools/provision.sh page` prints the link with
+the token and the password of the Keys tab. The page is built into the binary, with no
+CDN.
+
+- The first visit keeps the token in the browser's `localStorage`; "Sign out" removes
+  it.
+- Tabs: Home (on/off, volume, what plays, timers), Alarms, Radio, Music, Engines (main
+  and fallback engine), Conversation, Recognition, Model (prompt), Night mode, Spending,
+  Log, Resources, System, Keys.
+- Keys: write-only. A key goes straight to the speaker's `dotvoice.env` (mode 600),
+  works at once, and is never shown again (only "set", the last 4 characters and the
+  change time). Check uses free provider endpoints only. The tab asks for its own
+  password (`DOTVOICE_KEYS_PASSWORD` in `dotvoice.env`, made at the first start).
+- Light and dark theme follow the phone.
+- The page opens only from private addresses; without the token the API answers 401.
+  Strict CSP (no inline scripts), `nosniff`, `X-Frame-Options: DENY`.
+
+iPhone home screen icon: Safari → the speaker's address → Share → Add to Home Screen.
 
 ## HTTP API
 
-Включить: `[control] enabled = true`, в `.env` `DOTVOICE_CONTROL_TOKEN=$(openssl rand -hex 16)`. Без токена сервер управления не стартует.
-Каждый запрос: заголовок `Authorization: Bearer <токен>`, источник — частный адрес (192.168.x, 10.x, 172.16–31.x, fd00::/8, 127.0.0.1).
+On by default on the speaker: `[control] enabled = true` and
+`DOTVOICE_CONTROL_TOKEN` in `dotvoice.env` (`tools/provision.sh init` makes one).
+Without a token the control server doesn't start. Every request: header
+`Authorization: Bearer <token>`, from a private address (192.168.x, 10.x,
+172.16–31.x, fd00::/8, 127.0.0.1).
 
-| Запрос | Тело | Ответ |
+| Request | Body | Answer |
 |---|---|---|
-| `GET /api/status` | — | `mode`, `engine{engine,default,available}`, `spend`, `budget`, `timers`, `volume` (0..10, null — неизвестна), `media.now.track` (трек радио из ICY или Spotify), `down`, `errors` (последние 20), `settings` |
-| `GET /api/config` | — | итоговая настройка по слоям: `toml` (dotvoice.toml), `page` (правки со страницы, settings.json), `merged`, `env` (имя переменной → задана ли, без значений), `bundles` (основная/запасная связка), `runtime` (выбор движка голосом, режим, место, пояс) |
+| `GET /api/status` | — | `mode`, `engine{engine,default,available}`, `spend`, `budget`, `timers`, `volume` (0..10, null if unknown), `media.now.track`, `down`, `errors` (last 20), `settings` |
+| `GET /api/config` | — | settings by layer: `toml`, `page` (changes from the page), `merged`, `env` (variable → set or not, no values), `bundles`, `runtime` |
 | `GET /api/mode`, `POST /api/mode` | `{"mode":"on"\|"off"\|"toggle"}` | `{"mode":"on"}` |
-| `GET /api/engine`, `POST /api/engine` | `{"engine":"pipeline"}` или `{"engine":"auto"}` | движок; 400, если не настроен |
-| `GET/POST/DELETE /api/timers` | `{"seconds":600,"label":"чай"}` или `{"time":"07:30","daily":true}`; `device_id` — необязательно | список / `{"cancelled":N}` |
-| `DELETE /api/timers/{id}` | — | `{"cancelled":1}`; 404, если нет. `DELETE /api/timers?kind=timer` — только таймеры |
-| `GET/POST /api/alarms` | `{"time":"06:45","days":[0,1,2,3,4] или 31,"label":"Работа","tone":"chime"}` (дни: 0 — пн; без дней — разовый) | `{"alarms":[…, "days_text","enabled"],"tones":[{id,title}],"preview","tz"}` |
-| `PUT/DELETE /api/alarms/{id}` | любые из `time`, `days`, `label`, `tone`, `enabled` | как GET; 404, если нет |
-| `POST /api/alarms/preview` | `{"tone":"chime"}` | мелодия 6 с на колонке (только edge) |
-| `POST /api/volume` | `{"level":0..10}` (шаг 0,1) или `{"change":"up"\|"down"}` | `{"ok":true}`; текущая громкость — `volume` в `/api/status` |
-| `GET /api/spend` | — | траты за день и месяц, лимиты |
-| `GET /api/media` | — | что играет, станции, подкасты, звуки, `sounds_ok`, `airplay` |
+| `GET /api/engine`, `POST /api/engine` | `{"engine":"pipeline"}` or `{"engine":"auto"}` | the engine; 400 if it isn't configured |
+| `GET/POST/DELETE /api/timers` | `{"seconds":600,"label":"tea"}` or `{"time":"07:30","daily":true}`; `device_id` optional | the list / `{"cancelled":N}` |
+| `DELETE /api/timers/{id}` | — | `{"cancelled":1}`; 404 if none. `DELETE /api/timers?kind=timer`: timers only |
+| `GET/POST /api/alarms` | `{"time":"06:45","days":[0,1,2,3,4],"label":"Work","tone":"chime"}` (0 = Monday; no days = once) | `{"alarms":[…],"tones":[{id,title}],"preview","tz"}` |
+| `PUT/DELETE /api/alarms/{id}` | any of `time`, `days`, `label`, `tone`, `enabled` | as GET; 404 if none |
+| `POST /api/alarms/preview` | `{"tone":"chime"}` | 6 s of the tone on the speaker |
+| `POST /api/volume` | `{"level":0..10}` (step 0.1) or `{"change":"up"\|"down"}` | `{"ok":true}` |
+| `GET /api/spend` | — | spending for the day and the month, limits |
+| `GET /api/media` | — | what plays, stations, podcasts, sounds, `airplay` |
 | `POST /api/media` | `{"action":"radio"\|"podcast","name":"…","minutes":30}`, `{"action":"sound","name":"rain"\|"white"\|"pink"\|"brown"\|"ocean"\|"fan","minutes":45}`, `{"action":"stop"}` | `{"said":"…","now":{…}}` |
-| `POST /api/scene` | `{"name":"morning"}` | `{"said":"…"}`; 404, если нет |
-| `POST /api/find-phone` | — | `{"ok":true}`; 400 без `[notify]` |
+| `POST /api/scene` | `{"name":"morning"}` | `{"said":"…"}`; 404 if none |
+| `POST /api/find-phone` | — | `{"ok":true}`; 400 without `[notify]` |
 | `POST /api/led` | `{"pattern":"pulse"\|"solid"\|"spin"\|"off","color":[r,g,b],"seconds":N}` | `{"ok":true}` |
-| `GET/POST/DELETE /api/bundles` | `{"primary":{…},"backup":{…}\|null}` | связки, статус с `problems: [{part, text}]`, наличие ключей (без значений) |
-| `POST /api/bundles/check` | `{"bundle":{…}}` | `{"ok", "steps", "audio"?}` — проверка сборки или голосового движка со звуком ответа и временем первого звука |
-| `GET /api/models/{part}/{provider}` | — | `{"models":[{id,name,note,created,recommended,new,deprecated,access,supports_thinking?}],"default","source":"api"\|"builtin","error"?}` (кэш 10 мин) |
-| `GET /api/voices/{part}/{provider}?model=&search=` | — | `{"voices":[{id,name,labels,lang,preview,recommended}],"note"?,"error"?}` (также псевдонимы `/api/voices/elevenlabs`, `/api/voices/gemini`) |
-| `POST /api/voices/preview` | `{"part","provider","model"?,"voice"?,"settings"?,"text"?}` | `audio/wav` или `audio/mpeg`, кэш в `state_dir/previews/`, не чаще 1 синтеза в 2 с |
-| `GET/PUT/DELETE /api/radio` | `{"stations":[{name,url,aliases}]}` | список станций радио |
-| `GET /api/radio/search?q=…` | — | поиск станций в каталоге radio-browser.info (без HLS) |
+| `GET/POST/DELETE /api/bundles` | `{"primary":{…},"backup":{…}\|null}` | engines, status with `problems`, which keys are set (no values) |
+| `POST /api/bundles/check` | `{"bundle":{…}}` | `{"ok","steps","audio"?}`: a test call with the answer's sound and time to first sound |
+| `GET /api/models/{part}/{provider}` | — | the provider's models (cached 10 min) |
+| `GET /api/voices/{part}/{provider}?model=&search=` | — | the provider's voices |
+| `POST /api/voices/preview` | `{"part","provider","model"?,"voice"?,"settings"?,"text"?}` | `audio/wav` or `audio/mpeg`, at most one synthesis per 2 s |
+| `GET/PUT/DELETE /api/radio` | `{"stations":[{name,url,aliases}]}` | the station list; DELETE restores the built-in one |
+| `GET /api/radio/search?q=…` | — | stations from the radio-browser.info catalog (no HLS) |
 | `POST /api/radio/play` | `{"name","url","minutes"?}` | `{"said","now"}` |
+| `GET/POST /api/keys`, `POST /api/keys/check`, `POST /api/keys/rollback` | header `X-Keys-Password` as well | keys: set or not, last 4 characters, change time; never the values |
 
-Без токена, только локальная сеть (для плеера EchoMuse в режиме serve): `GET /media/sound/{kind}?minutes=N` — WAV звука для сна; `GET /media/live/{run_id}` — живой WAV AirPlay, один слушатель на запуск.
-
-Проверка с компьютера:
+From a computer:
 
 ```sh
 curl -s -H "Authorization: Bearer $DOTVOICE_CONTROL_TOKEN" http://192.168.1.20:7701/api/status
 ```
 
-## Страница в браузере
-
-Адрес: `http://<адрес>:7701/` (тот же порт, что у API; работает и в `serve`, и в `edge`). Страница вшита в бинарник, ~16 КБ, без CDN.
-
-- Первый вход: вставить `DOTVOICE_CONTROL_TOKEN`. Токен хранится в `localStorage` этого браузера. «Выйти» стирает его.
-- Есть: вкл/выкл, выбор движка и упавшие движки, таймеры и будильники (список, добавить, отменить один или все), громкость, «Играет» со «Стоп», радио, подкасты и звуки для сна с таймером, сценарии, «Найти телефон», ночной режим (статус), траты за день/месяц и лимиты, последние ошибки движков, настройки (только просмотр).
-- Светлая и тёмная тема — по настройке телефона.
-- Страница открывается только с частных адресов; без токена API отвечает 401. Заголовки: строгий CSP (без inline-скриптов), `nosniff`, `X-Frame-Options: DENY`.
-
-iPhone, иконка на экран «Домой»: Safari → адрес колонки → «Поделиться» → «На экран „Домой“». Откроется без адресной строки.
-
 ## Home Assistant
 
-Файл `deploy/homeassistant/dotvoice.yaml` (package). Шаги — в его шапке. Даёт выключатель ассистента, выбор движка, датчики трат и упавших движков, команды таймера и громкости, скрипт музыки.
+The package `deploy/homeassistant/dotvoice.yaml`; the steps are in its header. It adds
+an assistant switch, the engine choice, spending and failed-engine sensors, timer and
+volume commands, and a music script.
 
-## iPhone: «Команды» (Shortcuts)
+For voice commands to Home Assistant through the assistant, see the `home_assistant`
+tool in [ENGINES.md](ENGINES.md#smart-home).
 
-Команда «Колонка: вкл/выкл ассистента»:
+## iPhone Shortcuts
 
-1. Открыть «Команды» → «+» → «Добавить действие».
-2. Найти «Получить содержимое URL» (Get Contents of URL).
-3. URL: `http://192.168.1.20:7701/api/mode` (адрес сервера с dotvoice).
-4. Нажать «Показать ещё»: Метод `POST`.
-5. Заголовки → «Добавить новый заголовок»: ключ `Authorization`, значение `Bearer <токен>`.
-6. Тело запроса: `JSON` → «Добавить новое поле» → Текст: ключ `mode`, значение `toggle`.
-7. Добавить действие «Получить значение из словаря»: ключ `mode`.
-8. Добавить действие «Показать уведомление»: текст «Ассистент: » + Значение словаря.
-9. Назвать команду «Колонка ассистент». Её можно вызвать Siri: «Привет, Siri, колонка ассистент».
+"Speaker assistant on/off":
 
-Команда «Колонка: движок»:
+1. Shortcuts → + → Add Action → Get Contents of URL.
+2. URL: `http://192.168.1.20:7701/api/mode` (your speaker's address).
+3. Show More: Method `POST`.
+4. Headers → Add new header: key `Authorization`, value `Bearer <token>`.
+5. Request Body: JSON → Add new field → Text: key `mode`, value `toggle`.
+6. Add Get Dictionary Value: key `mode`.
+7. Add Show Notification: "Assistant: " + Dictionary Value.
+8. Name it "Speaker assistant". Siri runs it: "Hey Siri, speaker assistant".
 
-1. Действие «Выбрать из меню» с пунктами `auto`, `chatgpt`, `pipeline`, `gemini_live`, `openai_realtime`.
-2. В каждом пункте — «Получить содержимое URL»: `http://192.168.1.20:7701/api/engine`, `POST`, тот же заголовок, JSON `engine` = имя пункта.
+"Speaker engine": Choose from Menu with `auto`, `chatgpt`, `pipeline`, `gemini_live`,
+`openai_realtime`; in each item Get Contents of URL
+`http://192.168.1.20:7701/api/engine`, `POST`, the same header, JSON `engine` = the
+item's name.
 
-Команда «Колонка: таймер»: «Запросить ввод» (число, минуты) → «Вычислить» ×60 → «Получить содержимое URL» `POST /api/timers`, JSON `seconds` = результат.
+"Speaker timer": Ask for Input (number, minutes) → Calculate ×60 → Get Contents of URL
+`POST /api/timers`, JSON `seconds` = the result.
 
-Работает только в домашней Wi-Fi или через VPN до дома.
+They work only on your home Wi-Fi or over a VPN to home.

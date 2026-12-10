@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f6f6f8">
 <script src="theme.js"></script>
+<script src="i18n.js"></script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Колонка">
@@ -333,6 +334,12 @@
 
    <div id="tabSystem" hidden>
     <h1 class="ph">Система</h1>
+    <section class="card rows">
+      <div class="set-row">
+        <div class="set-text"><div class="set-title">Язык страницы</div><div class="set-sub">Только в этом браузере. Язык ответов колонки задаётся в <code>dotvoice.toml</code>.</div></div>
+        <select id="pageLang" aria-label="Язык страницы"><option value="">Как в браузере</option><option value="en">English</option><option value="ru">Русский</option></select>
+      </div>
+    </section>
     <section class="card rows" id="placeCard">
       <div class="set-row wide">
         <form id="placeForm" class="tz-form" aria-labelledby="placeLabel">

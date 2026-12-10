@@ -3,7 +3,7 @@
 // Использует $, el, api, toast из app.js. Текст с сервера — только textContent.
 const M = { kind: "", items: [], hist: [], now: null, poll: 0, busy: "" };
 
-const KIND_RU = { track: "Трек", artist: "Исполнитель", album: "Альбом", playlist: "Плейлист" };
+const KIND_RU = { track: $t("Трек"), artist: $t("Исполнитель"), album: $t("Альбом"), playlist: $t("Плейлист") };
 
 function fmtDur(ms) {
   if (!ms) return "";
@@ -13,16 +13,16 @@ function fmtDur(ms) {
 
 function agoText(at) {
   const d = Math.max(0, Date.now() / 1000 - at);
-  if (d < 60) return "только что";
-  if (d < 3600) return Math.floor(d / 60) + " мин назад";
+  if (d < 60) return $t("только что");
+  if (d < 3600) return Math.floor(d / 60) + $t(" мин назад");
   const t = new Date(at * 1000);
   const today = new Date();
-  const hm = t.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
-  if (t.toDateString() === today.toDateString()) return "сегодня в " + hm;
+  const hm = t.toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit" });
+  if (t.toDateString() === today.toDateString()) return $t("сегодня в ") + hm;
   const y = new Date(today);
   y.setDate(today.getDate() - 1);
-  if (t.toDateString() === y.toDateString()) return "вчера в " + hm;
-  return t.toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) + ", " + hm;
+  if (t.toDateString() === y.toDateString()) return $t("вчера в ") + hm;
+  return t.toLocaleDateString(LOC, { day: "numeric", month: "short" }) + ", " + hm;
 }
 
 function cover(url, kind) {
@@ -50,7 +50,7 @@ function itemRow(it, meta, extra) {
   const b = el("button", undefined, "m-play");
   b.type = "button";
   b.dataset.uri = it.uri;
-  b.setAttribute("aria-label", "Включить: " + it.title + (it.subtitle ? ", " + it.subtitle : ""));
+  b.setAttribute("aria-label", $t("Включить: ") + it.title + (it.subtitle ? ", " + it.subtitle : ""));
   const tx = el("span", undefined, "m-tx");
   tx.append(el("b", it.title));
   const sub = [KIND_RU[it.kind] && it.kind !== "track" ? KIND_RU[it.kind] : "", it.subtitle].filter(Boolean).join(" · ");
@@ -78,7 +78,7 @@ async function playItem(it, btn) {
       image: it.image || null,
       duration_ms: it.duration_ms || null,
     });
-    toast("Включаю: " + it.title);
+    toast($t("Включаю: ") + it.title);
     loadHistory();
     setTimeout(loadNow, 1500);
   } catch (e) {
@@ -98,7 +98,7 @@ function renderResults() {
   const list = M.kind ? M.items.filter((i) => i.kind === M.kind) : M.items;
   $("mResBox").hidden = false;
   $("mRes").replaceChildren(
-    ...(list.length ? list.map((it) => itemRow(it)) : [el("li", "Ничего не нашлось. Попробуйте по-другому.", "m-empty")])
+    ...(list.length ? list.map((it) => itemRow(it)) : [el("li", $t("Ничего не нашлось. Попробуйте по-другому."), "m-empty")])
   );
   markNow();
 }
@@ -111,8 +111,8 @@ function renderHistory() {
     ...h.map((e) => {
       const del = el("button", undefined, "m-del");
       del.type = "button";
-      del.title = "Убрать из истории";
-      del.setAttribute("aria-label", "Убрать из истории: " + e.title);
+      del.title = $t("Убрать из истории");
+      del.setAttribute("aria-label", $t("Убрать из истории: ") + e.title);
       del.textContent = "×";
       del.onclick = async () => {
         try {
@@ -123,7 +123,7 @@ function renderHistory() {
           toast(er.message);
         }
       };
-      const when = agoText(e.at) + (e.source === "voice" ? " · голосом" : "") + (e.plays > 1 ? " · ×" + e.plays : "");
+      const when = agoText(e.at) + (e.source === "voice" ? $t(" · голосом") : "") + (e.plays > 1 ? " · ×" + e.plays : "");
       return itemRow(e, when, del);
     })
   );
@@ -133,16 +133,16 @@ function renderHistory() {
 function renderNow() {
   const n = M.now;
   const it = n && n.item;
-  $("mNowTitle").textContent = it ? it.title : "Ничего не играет";
-  $("mNowSub").textContent = it ? it.subtitle || "" : "Найдите трек ниже или выберите из истории";
-  $("mNowKind").textContent = it ? (n.is_playing ? "Играет" : "Пауза") + (n.device ? " · " + n.device : "") : "Spotify";
+  $("mNowTitle").textContent = it ? it.title : $t("Ничего не играет");
+  $("mNowSub").textContent = it ? it.subtitle || "" : $t("Найдите трек ниже или выберите из истории");
+  $("mNowKind").textContent = it ? (n.is_playing ? $t("Играет") : $t("Пауза")) + (n.device ? " · " + n.device : "") : "Spotify";
   const c = $("mNowCover");
   c.replaceChildren(...cover(it && it.image, "track").childNodes);
   $("mCtl").hidden = !it;
   const pp = $("mPlayPause");
   const playing = !!(n && n.is_playing);
   pp.dataset.a = playing ? "pause" : "resume";
-  pp.setAttribute("aria-label", playing ? "Пауза" : "Продолжить");
+  pp.setAttribute("aria-label", playing ? $t("Пауза") : $t("Продолжить"));
   pp.innerHTML = '<svg class="i"><use href="#i-' + (playing ? "pause" : "play") + '"/></svg>';
   const dur = it && it.duration_ms;
   $("mBar").hidden = !dur;
@@ -170,7 +170,7 @@ async function loadHistory() {
     const off = !r.spotify_api;
     $("mOff").hidden = !off;
     $("mOff").textContent = off
-      ? "Spotify не подключён: нужны [spotify] enabled = true и SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, SPOTIFY_REFRESH_TOKEN в dotvoice.env."
+      ? $t("Spotify не подключён: нужны [spotify] enabled = true и SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, SPOTIFY_REFRESH_TOKEN в dotvoice.env.")
       : "";
     $("mSearch").querySelectorAll("input,button").forEach((x) => (x.disabled = off));
     renderHistory();
@@ -219,13 +219,13 @@ $("mSearch").onsubmit = async (ev) => {
   const q = $("mQ").value.trim();
   if (!q) return;
   $("mResBox").hidden = false;
-  $("mRes").replaceChildren(el("li", "Ищу…", "m-empty"));
+  $("mRes").replaceChildren(el("li", $t("Ищу…"), "m-empty"));
   try {
     const r = await api("GET", "api/music/search?q=" + encodeURIComponent(q) + (M.kind ? "&type=" + M.kind : ""));
     M.items = r.items || [];
     renderResults();
   } catch (e) {
-    $("mRes").replaceChildren(el("li", "Spotify не ответил: " + e.message, "m-empty"));
+    $("mRes").replaceChildren(el("li", $t("Spotify не ответил: ") + e.message, "m-empty"));
   }
 };
 
@@ -250,7 +250,7 @@ $("mCtl").onclick = async (ev) => {
 };
 
 $("mHistClear").onclick = async () => {
-  if (!confirm("Очистить всю историю музыки?")) return;
+  if (!confirm($t("Очистить всю историю музыки?"))) return;
   try {
     const r = await api("DELETE", "api/music/history");
     M.hist = r.history || [];

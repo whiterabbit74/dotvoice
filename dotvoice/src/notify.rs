@@ -39,7 +39,10 @@ impl Notifier {
         let (title, message) = (title.to_string(), message.to_string());
         tokio::spawn(async move {
             if let Err(e) = me.deliver(&title, &message).await {
-                tracing::warn!("оповещение не ушло: {e:#}");
+                tracing::warn!(
+                    "{}",
+                    crate::tr!("оповещение не ушло: {e:#}", "notification not sent: {e:#}")
+                );
             }
         });
     }
@@ -69,7 +72,10 @@ impl Notifier {
                 ("Где телефон", "Колонка ищет этот телефон.")
             };
             if let Err(e) = me.deliver_with(title, msg, true).await {
-                tracing::warn!("поиск телефона: {e:#}");
+                tracing::warn!(
+                    "{}",
+                    crate::tr!("поиск телефона: {e:#}", "find my phone: {e:#}")
+                );
             }
         });
     }

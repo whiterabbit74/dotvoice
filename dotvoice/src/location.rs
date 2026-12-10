@@ -33,13 +33,19 @@ impl Location {
     pub fn validate(&self) -> Result<()> {
         let n = self.name.trim().chars().count();
         if n == 0 || n > 120 {
-            bail!("name: 1–120 символов");
+            bail!(crate::tr!("name: 1–120 символов", "name: 1–120 characters"));
         }
         if !(-90.0..=90.0).contains(&self.latitude) || !self.latitude.is_finite() {
-            bail!("latitude: от -90 до 90");
+            bail!(crate::tr!(
+                "latitude: от -90 до 90",
+                "latitude: from -90 to 90"
+            ));
         }
         if !(-180.0..=180.0).contains(&self.longitude) || !self.longitude.is_finite() {
-            bail!("longitude: от -180 до 180");
+            bail!(crate::tr!(
+                "longitude: от -180 до 180",
+                "longitude: from -180 to 180"
+            ));
         }
         if let Some(tz) = &self.timezone {
             jiff::tz::TimeZone::get(tz).map_err(|e| anyhow::anyhow!("timezone {tz}: {e}"))?;
@@ -50,12 +56,17 @@ impl Location {
 
 /// Блок «Место» в системном промпте.
 pub fn prompt_note(loc: &Location) -> String {
-    format!(
+    crate::tr!(
         "Колонка стоит здесь: {} (широта {:.4}, долгота {:.4}). Погода, «рядом», \
          «у нас», местное время и другие местные вопросы — про это место, если \
          пользователь не назвал другое; город не переспрашивай. Погоду узнавай \
          инструментом get_weather (для другого города — его параметр place), \
          а не поиском в интернете.",
+        "The speaker is here: {} (latitude {:.4}, longitude {:.4}). Weather, \"nearby\", \
+         \"around here\", local time and other local questions are about this place unless \
+         the user names another one; do not ask for the city again. Get the weather with \
+         the get_weather tool (for another city, its place parameter), \
+         not with a web search.",
         loc.name.trim(),
         loc.latitude,
         loc.longitude,
@@ -119,12 +130,15 @@ pub async fn search(url: &str, query: &str, lang: &str, count: u8) -> Result<Vec
         ])
         .send()
         .await
-        .context("поиск города")?
+        .context(crate::trs!("поиск города", "city search"))?
         .error_for_status()
-        .context("поиск города")?
+        .context(crate::trs!("поиск города", "city search"))?
         .json()
         .await
-        .context("поиск города: не JSON")?;
+        .context(crate::trs!(
+            "поиск города: не JSON",
+            "city search: not JSON"
+        ))?;
     Ok(parse_search(&v))
 }
 

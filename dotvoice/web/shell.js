@@ -6,7 +6,7 @@
   const conn = $("conn");
   const showConn = () => {
     const c = conn.className;
-    $("tbConn").textContent = c.includes("ok") ? "на связи" : c.includes("bad") ? "нет связи" : "…";
+    $("tbConn").textContent = c.includes("ok") ? $t("на связи") : c.includes("bad") ? $t("нет связи") : "…";
   };
   new MutationObserver(showConn).observe(conn, { attributes: true });
   showConn();
@@ -32,7 +32,7 @@
       parts.push(m);
     }
     chip.replaceChildren(...parts);
-    chip.title = (n ? "Играет: " + (n.label || n.title) : "") + (sl ? (n ? ". " : "") + "Таймер сна: выключу в " + fmtTime(sl) : "");
+    chip.title = (n ? $t("Играет: ") + (n.label || n.title) : "") + (sl ? (n ? ". " : "") + $t("Таймер сна: выключу в ") + fmtTime(sl) : "");
   };
   setInterval(showNow, 1000);
   $("tbNow").onclick = () => showTab("main");
@@ -60,7 +60,7 @@
     if (typeof v !== "number" || volDrag || Date.now() < volBusyUntil) return;
     vol.value = String(v);
     showVolVal();
-    vol.title = "Громкость " + volText(v) + " из 10";
+    vol.title = $t("Громкость ") + volText(v) + $t(" из 10");
   };
   vol.addEventListener("pointerdown", () => (volDrag = true));
   vol.addEventListener("pointerup", () => (volDrag = false));

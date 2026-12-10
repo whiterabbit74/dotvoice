@@ -1,85 +1,68 @@
-# Громкость: одна модель
+# Volume
 
-Записано 08.12.2026. Код: `dotvoice/src/volume.rs`, применение в `dotvoice/src/edge.rs`.
+[Русская версия](VOLUME.ru.md)
 
-## Как громкость устроена на Echo (EchoMuse 2.20.0)
+Code: `dotvoice/src/volume.rs`, applied in `dotvoice/src/edge.rs`; leveling of sources:
+`dotvoice/src/loudness.rs`.
 
-- Уровень 0..127 — программная громкость EchoMuse (`speaker/swvolume.go`): 0,5 дБ на ступень,
-  127 — максимум, 0 — тишина, 1 — −63 дБ. Аппаратный ЦАП держится на единичном усилении.
-- На Dot 2 включён профиль «stock sound»: громкость применяется до цепочки выхода и поднята на
-  +10 дБ (`CeilingDb`), дальше коррекция динамика (+26 дБ на 175 Гц, +12 дБ полка ВЧ),
-  многополосный компрессор и лимитер. Поэтому реальная громкость колонки выше, чем говорит
-  уровень.
-- Кнопки корпуса ходят только от 57 (−35 дБ) до 127 шагом 2 (1 дБ). Из любого уровня ниже 57
-  любая кнопка прыгает на 57. Явная команда `volume_set` порог не соблюдает и может ставить
-  любой уровень 0..127.
-- `startupVolume` из конфига применяется один раз после загрузки Echo.
+## How volume works on the Echo (EchoMuse 2.20.0)
 
-## Почему минимум был громким
+- Level 0..127 is EchoMuse's software volume (`speaker/swvolume.go`): 0.5 dB a step, 127 is
+  full, 0 is silence, 1 is −63 dB. The DAC stays at unity gain.
+- The Dot 2 uses the "stock sound" profile: volume is applied before the output chain and
+  raised by +10 dB (`CeilingDb`), then come speaker EQ (+26 dB at 175 Hz, +12 dB high shelf),
+  a multiband compressor and a limiter. So the speaker plays louder than the level suggests.
+- The buttons on the case only move between 57 (−35 dB) and 127, 2 levels (1 dB) a press.
+  From any level below 57 a press jumps to 57. An explicit `volume_set` command ignores this
+  floor and can set any level 0..127.
+- `startupVolume` from the firmware config is applied once after the Echo boots.
 
-Старая шкала dotvoice повторяла `em_volume.ha_volume_to_device` EchoMuse: самая тихая ненулевая
-громкость = 57 (−35 дБ), «1» из 10 = 63 (−32 дБ). Нижние 56 ступеней (−35…−63 дБ) не
-использовались вообще. Ещё `startupVolume = 85` в конфиге после каждой перезагрузки Echo ставил
-громкость 85 (−21 дБ), что бы ни стояло до неё.
+## The scale
 
-## Как делают другие
-
-- Android (AOSP, громкость медиа): кривая кусочно-линейная в дБ, 1 % → −58 дБ, 20 % → −40,
-  60 % → −17, 100 % → 0. Низ крутой, верх пологий. Fire OS на Echo из того же семейства.
-- Общее правило (Windows Vista, Mozilla, Discord): ползунок должен идти по децибелам, а не по
-  амплитуде, диапазон 50–60 дБ.
-- Sonos 0..100 почти линеен по шагам, и у них есть длинная ветка жалоб «минимальная громкость
-  слишком громкая». Этого мы и избегаем.
-- Голос ассистента и музыка — отдельные плоскости, музыка приглушается на время разговора
-  (`duckDb = −18`), будильник со своей громкостью и возвратом прежней.
-
-## Модель
-
-Одна шкала 0..10 (внутри 0..1) для страницы, голоса, кнопок, ночи, утра, будильника и
-сценариев. dotvoice — единственный источник правды: громкость хранится в
+One 0..10 scale (0..1 inside) for the page, voice commands, buttons, night mode, morning,
+alarms and scenes. dotvoice is the only source of truth; the volume is kept in
 `state_dir/volume-v2.json`.
 
-| Шкала | 0 | 0,1 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+| Scale | 0 | 0.1 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| дБ к максимуму | тишина | −58 | −48 | −40 | −34 | −28,5 | −23 | −17 | −13 | −8,5 | −4 | 0 |
-| Уровень Echo | 0 | 11 | 31 | 47 | 58 | 70 | 82 | 93 | 102 | 110 | 118 | 127 |
+| dB below full | silence | −58 | −48 | −40 | −34 | −28.5 | −23 | −17 | −13 | −8.5 | −4 | 0 |
+| Echo level | 0 | 11 | 31 | 47 | 58 | 70 | 82 | 93 | 102 | 110 | 118 | 127 |
 
-- Ступень шкалы сверху около 4 дБ, внизу 8–10 дБ: «вдвое тише на слух» — примерно одна ступень
-  внизу и две наверху.
-- «1» теперь на 13 дБ тише кнопочного порога Echo, а ползунок с шагом 0,1 доходит до −58 дБ.
-- Старый `volume.json` переводится по уровню Echo: после обновления громкость звучит так же.
-- После перезагрузки Echo dotvoice шлёт свой уровень в `startupVolume`, а не значение из toml.
-- Кнопки корпуса: каждое изменение пишется в журнал (`громкость: кнопка на корпусе`). Ниже
-  порога «тише, тише» распознаётся по второму нажатию (57 → 55 сразу после прыжка на 57):
-  громкость ставится на 2 дБ за нажатие ниже прежней. Одно нажатие «тише» на тихой громкости
-  всё ещё прыгает на 57 — это поведение прошивки.
-- Эхо собственных команд (`volume_state` после нашего `volume_set`) не считается кнопкой. Это
-  заодно убрало старую ошибку: громкость будильника больше не сохранялась как обычная.
-- Ночь (2) теперь −40 дБ вместо −28; будильник (7) почти как раньше (−13 вместо −12).
+- The curve follows decibels, like Android's media volume: about 4 dB a step at the top and
+  8–10 dB at the bottom. "Half as loud" is about one step low down and two steps up high.
+- "1" is 13 dB quieter than the Echo's button floor; the page slider goes down to −58 dB in
+  steps of 0.1.
+- After the Echo reboots, dotvoice sends its own level as `startupVolume`, not the value from
+  the config.
+- Buttons on the case: every change is logged. Below the floor, "quieter, quieter" is
+  recognized by the second press (57 → 55 right after the jump to 57): the volume is set 2 dB
+  below the previous one for each press. A single "quieter" press at a low volume still jumps
+  to 57: that is the firmware.
+- The echo of dotvoice's own commands (`volume_state` after its `volume_set`) doesn't count as
+  a button press, so an alarm's volume isn't saved as the normal volume.
+- Night mode (2) is −40 dB; an alarm (7) is −13 dB.
 
-## Выравнивание источников (src/loudness.rs)
+## Leveling sources
 
-- Музыка (радио, подкасты, Spotify): медленная автоподстройка к −16 дБ RMS после фильтра
-  100 Гц (около −16…−18 LUFS). Окно 6 с, подъём 1 дБ/с, спуск 4 дБ/с, пределы +9/−12 дБ.
-  Тихие блоки (ниже −45 дБ) не учитываются: паузы не раскачивают усиление. Пики выше −1 дБ
-  мягко ограничиваются, при перегрузе усиление сразу снижается на 1 дБ.
-- Поправка запоминается по станции (`state_dir/loudness.json`, ключ `вид:название`): следующее
-  включение сразу звучит на нужном уровне.
-- Spotify: librespot с `--enable-volume-normalisation` (громкость треков по данным Spotify),
-  остаток доводит та же подстройка.
-- AirPlay не выравнивается: громкость задаёт ползунок телефона, подстройка бы его перебивала.
-  Звуки для сна остаются на своей тихой `sound_gain`.
-- Голос ассистента: та же подстройка, но быстрая (окно 1,5 с), цель −19 дБ RMS, поправка
-  запоминается по движку (`voice:<engine>`).
-- Голос над музыкой: `responseLevel = "medium"` в `[edge.device_config]`, Echo поднимает голос на
-  6 дБ, но не выше максимума громкости. Голос в итоге примерно на 3 дБ громче музыки. Во время
-  разговора музыка приглушается на 18 дБ (`duckDb`).
-- Тест: два потока с разницей 12 дБ на выходе отличаются меньше чем на 2 дБ.
+- Music (radio, podcasts, Spotify): a slow automatic gain towards −16 dB RMS after a 100 Hz
+  filter (about −16…−18 LUFS). 6 s window, up 1 dB/s, down 4 dB/s, limits +9/−12 dB. Quiet
+  blocks (below −45 dB) are ignored, so pauses don't pump the gain. Peaks above −1 dB are
+  limited softly; on overload the gain drops 1 dB at once.
+- The correction is remembered per station (`state_dir/loudness.json`, key `kind:name`), so
+  the next start sounds right away at the right level.
+- Spotify: librespot with `--enable-volume-normalisation`, the rest is done by the same gain.
+- AirPlay is not leveled: the phone's slider sets the volume. Sleep sounds keep their own
+  quiet `sound_gain`.
+- The assistant's voice: the same gain, but fast (1.5 s window), target −19 dB RMS,
+  remembered per engine (`voice:<engine>`).
+- Voice over music: `responseLevel = "medium"` in `[edge.device_config]` makes the Echo raise
+  the voice by 6 dB, never above full volume, so the voice ends up about 3 dB louder than the
+  music. During a conversation the music is ducked by 18 dB (`duckDb`).
 
-## Не сделано
+## Not done
 
-- Акустический замер: уровни посчитаны по закону прошивки, а не микрофоном. Компрессор и
-  коррекция Dot 2 меняют реальную громкость, особенно сверху.
-- Уровни источников не замерены на слух: цель −16/−19 дБ RMS выбрана по типичным мастерам,
-  её стоит подстроить, если музыка после обновления кажется тише или голос теряется.
-- Режим хука (`controller-hook/dotvoice_hook.py`) по-прежнему пользуется законом EchoMuse.
+- No acoustic measurement: the levels follow the firmware's volume law, not a microphone. The
+  Dot 2's compressor and EQ change the real loudness, most of all near the top.
+- The targets −16/−19 dB RMS are typical mastering levels, not tuned by ear. Adjust them if
+  music sounds quieter or the voice gets lost.
+- The server mode hook (`controller-hook/dotvoice_hook.py`) still uses EchoMuse's volume law.

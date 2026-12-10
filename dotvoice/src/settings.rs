@@ -85,32 +85,46 @@ pub fn field(key: &str) -> Option<&'static Field> {
 pub fn check(f: &Field, v: &Value) -> Result<Value> {
     let k = f.key;
     Ok(match f.kind {
-        Kind::Bool => json!(v.as_bool().ok_or_else(|| anyhow::anyhow!("{k}: да или нет"))?),
+        Kind::Bool => json!(
+            v.as_bool()
+                .ok_or_else(|| anyhow::anyhow!(crate::tr!("{k}: да или нет", "{k}: yes or no")))?
+        ),
         Kind::Int { min, max } => {
-            let n = v
-                .as_f64()
-                .filter(|n| n.fract() == 0.0)
-                .ok_or_else(|| anyhow::anyhow!("{k}: нужно целое число"))? as i64;
+            let n = v.as_f64().filter(|n| n.fract() == 0.0).ok_or_else(|| {
+                anyhow::anyhow!(crate::tr!(
+                    "{k}: нужно целое число",
+                    "{k}: needs a whole number"
+                ))
+            })? as i64;
             if !(min..=max).contains(&n) {
-                bail!("{k}: от {min} до {max}");
+                bail!(crate::tr!(
+                    "{k}: от {min} до {max}",
+                    "{k}: from {min} to {max}"
+                ));
             }
             json!(n)
         }
         Kind::Float { min, max } => {
-            let n = v
-                .as_f64()
-                .ok_or_else(|| anyhow::anyhow!("{k}: нужно число"))?;
+            let n = v.as_f64().ok_or_else(|| {
+                anyhow::anyhow!(crate::tr!("{k}: нужно число", "{k}: needs a number"))
+            })?;
             if !(min..=max).contains(&n) {
-                bail!("{k}: от {min} до {max}");
+                bail!(crate::tr!(
+                    "{k}: от {min} до {max}",
+                    "{k}: from {min} to {max}"
+                ));
             }
             json!(n)
         }
         Kind::Text { max } => {
-            let s = v
-                .as_str()
-                .ok_or_else(|| anyhow::anyhow!("{k}: нужен текст"))?;
+            let s = v.as_str().ok_or_else(|| {
+                anyhow::anyhow!(crate::tr!("{k}: нужен текст", "{k}: needs text"))
+            })?;
             if s.chars().count() > max {
-                bail!("{k}: длиннее {max} символов");
+                bail!(crate::tr!(
+                    "{k}: длиннее {max} символов",
+                    "{k}: longer than {max} characters"
+                ));
             }
             json!(s)
         }
@@ -121,7 +135,7 @@ pub fn check(f: &Field, v: &Value) -> Result<Value> {
                 && s[..2].parse::<u8>().is_ok_and(|h| h < 24)
                 && s[3..].parse::<u8>().is_ok_and(|m| m < 60);
             if !ok {
-                bail!("{k}: время ЧЧ:ММ");
+                bail!(crate::tr!("{k}: время ЧЧ:ММ", "{k}: time HH:MM"));
             }
             json!(s)
         }
@@ -134,7 +148,13 @@ pub fn read(state_dir: &Path) -> Map<String, Value> {
         return Map::new();
     };
     let Ok(Value::Object(m)) = serde_json::from_str::<Value>(&s) else {
-        tracing::warn!("{FILE}: не JSON-объект, пропускаю");
+        tracing::warn!(
+            "{}",
+            crate::tr!(
+                "{FILE}: не JSON-объект, пропускаю",
+                "{FILE}: not a JSON object, skipping"
+            )
+        );
         return Map::new();
     };
     m.into_iter()
@@ -176,7 +196,9 @@ pub fn patch(text: &str, m: &Map<String, Value>) -> Result<String> {
                 .entry(p.to_string())
                 .or_insert_with(|| toml::Value::Table(Default::default()))
                 .as_table_mut()
-                .ok_or_else(|| anyhow::anyhow!("{k}: {p} не таблица"))?;
+                .ok_or_else(|| {
+                    anyhow::anyhow!(crate::tr!("{k}: {p} не таблица", "{k}: {p} is not a table"))
+                })?;
         }
         t.insert(last.to_string(), val);
     }
@@ -223,11 +245,24 @@ pub fn load_with_overlay(text: &str) -> Result<Config> {
     }
     match patch(text, &m).and_then(|t| Config::parse(&t)) {
         Ok(c) => {
-            tracing::info!(n = m.len(), "настройки со страницы применены");
+            tracing::info!(
+                n = m.len(),
+                "{}",
+                crate::tr!(
+                    "настройки со страницы применены",
+                    "settings from the page applied"
+                )
+            );
             Ok(c)
         }
         Err(e) => {
-            tracing::warn!("{FILE} не подходит к dotvoice.toml ({e:#}), работаю на toml");
+            tracing::warn!(
+                "{}",
+                crate::tr!(
+                    "{FILE} не подходит к dotvoice.toml ({e:#}), работаю на toml",
+                    "{FILE} does not fit dotvoice.toml ({e:#}), running on the toml"
+                )
+            );
             Ok(base)
         }
     }
@@ -322,7 +357,12 @@ pub fn update(cfg: &Config, toml_text: Option<&str>, changes: &Map<String, Value
     let dir = &cfg.assistant.state_dir;
     let mut m = read(dir);
     for (k, v) in changes {
-        let f = field(k).ok_or_else(|| anyhow::anyhow!("{k}: эту настройку со страницы не поменять"))?;
+        let f = field(k).ok_or_else(|| {
+            anyhow::anyhow!(crate::tr!(
+                "{k}: эту настройку со страницы не поменять",
+                "{k}: this setting cannot be changed from the page"
+            ))
+        })?;
         if v.is_null() {
             m.remove(k);
         } else {

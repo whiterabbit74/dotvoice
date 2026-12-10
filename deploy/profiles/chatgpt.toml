@@ -1,4 +1,4 @@
-# ChatGPT Voice по подписке.
+# ChatGPT Voice on your subscription.
 engine = "chatgpt"
 [chatgpt]
 auth_kind = "codex"                  # tools/chatgpt-login.sh

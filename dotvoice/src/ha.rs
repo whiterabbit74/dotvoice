@@ -90,9 +90,10 @@ impl HomeAssistant {
 
     /// Вызвать сервис HA: POST /api/services/{domain}/{service}.
     pub async fn call_service(&self, domain_service: &str, data: Value) -> Result<()> {
-        let (domain, service) = domain_service
-            .split_once('.')
-            .context("сервис должен быть domain.service")?;
+        let (domain, service) = domain_service.split_once('.').context(crate::trs!(
+            "сервис должен быть domain.service",
+            "the service must be domain.service"
+        ))?;
         let r = self
             .http
             .post(format!("{}/api/services/{domain}/{service}", self.url))
@@ -123,7 +124,10 @@ impl HomeAssistant {
         if !r.status().is_success() {
             bail!("HTTP {}", r.status());
         }
-        let v: Value = r.json().await.context("ответ HA не JSON")?;
+        let v: Value = r.json().await.context(crate::trs!(
+            "ответ HA не JSON",
+            "the HA response is not JSON"
+        ))?;
         Ok(v.pointer("/response/speech/plain/speech")
             .and_then(|s| s.as_str())
             .unwrap_or("Готово")
@@ -139,7 +143,10 @@ impl HomeAssistant {
         end: &str,
     ) -> Result<Vec<(String, String)>> {
         if !entity.starts_with("calendar.") || entity.contains(['/', '?', '#']) {
-            bail!("календарь должен быть calendar.имя");
+            bail!(crate::tr!(
+                "календарь должен быть calendar.имя",
+                "the calendar must be calendar.name"
+            ));
         }
         let r = self
             .http
@@ -152,7 +159,10 @@ impl HomeAssistant {
         if !r.status().is_success() {
             bail!("HTTP {}", r.status());
         }
-        let v: Value = r.json().await.context("ответ HA не JSON")?;
+        let v: Value = r.json().await.context(crate::trs!(
+            "ответ HA не JSON",
+            "the HA response is not JSON"
+        ))?;
         Ok(parse_calendar(&v))
     }
 }

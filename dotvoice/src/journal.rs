@@ -143,8 +143,7 @@ impl Journal {
         }
         tracing::info!(
             heard = %e.heard, route = %e.route, intent = ?e.intent, reply = %e.reply,
-            stt_ms = e.stt_ms, total_ms = e.total_ms, "журнал"
-        );
+            stt_ms = e.stt_ms, total_ms = e.total_ms, "{}", crate::tr!("журнал", "journal"));
         items.push_back(e);
         while items.len() > self.cfg.max_entries {
             items.pop_front();
@@ -178,7 +177,14 @@ impl Journal {
                 if let Err(err) =
                     std::fs::write(&tmp, out).and_then(|_| std::fs::rename(&tmp, &path))
                 {
-                    tracing::warn!("журнал: не переписать {}: {err}", path.display());
+                    tracing::warn!(
+                        "{}",
+                        crate::tr!(
+                            "журнал: не переписать {}: {err}",
+                            "journal: cannot rewrite {}: {err}",
+                            path.display()
+                        )
+                    );
                 }
             });
         }
@@ -190,7 +196,14 @@ impl Journal {
                 .open(&path)
                 .and_then(|mut f| writeln!(f, "{line}"));
             if let Err(err) = r {
-                tracing::warn!("журнал: не записать {}: {err}", path.display());
+                tracing::warn!(
+                    "{}",
+                    crate::tr!(
+                        "журнал: не записать {}: {err}",
+                        "journal: cannot write {}: {err}",
+                        path.display()
+                    )
+                );
             }
         })
     }
@@ -203,7 +216,10 @@ fn save_audio(d: &std::path::Path, id: u64, wav: &[u8], keep: usize) {
         return;
     }
     if let Err(e) = std::fs::write(dir.join(format!("{id}.wav")), wav) {
-        tracing::warn!("журнал: звук {id}: {e}");
+        tracing::warn!(
+            "{}",
+            crate::tr!("журнал: звук {id}: {e}", "journal: audio {id}: {e}")
+        );
     }
     if let Ok(rd) = std::fs::read_dir(&dir) {
         let mut ids: Vec<u64> = rd

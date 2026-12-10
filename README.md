@@ -126,12 +126,15 @@ Releases are built by GitHub Actions from a `v*` tag (`.github/workflows/release
 | Path | What |
 |---|---|
 | [docs/INSTALL.md](docs/INSTALL.md) | installation, step by step |
-| [docs/ENGINES.md](docs/ENGINES.md) | engines and providers (Russian) |
-| [docs/ON-DEVICE.md](docs/ON-DEVICE.md) | how it runs on the Echo: watchdog, firewall, rollback (Russian) |
-| [docs/CONTROL.md](docs/CONTROL.md) | HTTP API, Home Assistant, iPhone Shortcuts (Russian) |
-| [docs/MEDIA.md](docs/MEDIA.md) | radio, sleep sounds, AirPlay (Russian) |
-| [docs/PROTOCOLS.md](docs/PROTOCOLS.md) | EchoMuse and ChatGPT protocols (Russian) |
+| [docs/ENGINES.md](docs/ENGINES.md) | engines and providers |
+| [docs/ON-DEVICE.md](docs/ON-DEVICE.md) | how it runs on the Echo: watchdog, firewall, SSH, rollback |
+| [docs/CONTROL.md](docs/CONTROL.md) | HTTP API, Home Assistant, iPhone Shortcuts |
+| [docs/MEDIA.md](docs/MEDIA.md) | radio, sleep sounds, AirPlay |
+| [docs/MUSIC.md](docs/MUSIC.md) | music by voice: Spotify, Apple Music through Music Assistant |
+| [docs/VOLUME.md](docs/VOLUME.md) | volume scale, leveling of sources |
+| [docs/HARDWARE.md](docs/HARDWARE.md) | Echo Dot 2 hardware, why armv7 |
 | [tools/wake/](tools/wake/) | training a wake word model on your own voice |
+| [docs/](docs/README.md) | all documents; protocols, roadmap and audits for developers (Russian) |
 
 ## License
 

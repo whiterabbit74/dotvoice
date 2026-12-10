@@ -23,9 +23,10 @@ pub fn available(c: &WebSearchSection) -> bool {
 pub async fn search(c: &WebSearchSection, query: &str, lang: &str) -> Result<String> {
     let query = query.trim();
     if query.is_empty() {
-        bail!("пустой запрос");
+        bail!(crate::tr!("пустой запрос", "empty query"));
     }
-    let key = secret_opt(&c.key_env()).with_context(|| format!("нет ключа {}", c.key_env()))?;
+    let key = secret_opt(&c.key_env())
+        .with_context(|| crate::tr!("нет ключа {}", "no key {}", c.key_env()))?;
     let http = reqwest::Client::builder()
         .timeout(Duration::from_secs(25))
         .connect_timeout(Duration::from_secs(8))
@@ -89,7 +90,7 @@ pub async fn search(c: &WebSearchSection, query: &str, lang: &str) -> Result<Str
 }
 
 async fn post(req: reqwest::RequestBuilder) -> Result<Value> {
-    let r = req.send().await.context("поиск")?;
+    let r = req.send().await.context(crate::trs!("поиск", "search"))?;
     let st = r.status();
     if !st.is_success() {
         let b: String = r
@@ -99,9 +100,15 @@ async fn post(req: reqwest::RequestBuilder) -> Result<Value> {
             .chars()
             .take(200)
             .collect();
-        bail!("поиск: HTTP {st}: {b}");
+        bail!(crate::tr!(
+            "поиск: HTTP {st}: {b}",
+            "search: HTTP {st}: {b}"
+        ));
     }
-    r.json().await.context("поиск: ответ не JSON")
+    r.json().await.context(crate::trs!(
+        "поиск: ответ не JSON",
+        "search: the response is not JSON"
+    ))
 }
 
 /// Текст ответа Responses API: output[].content[].text у output_text.

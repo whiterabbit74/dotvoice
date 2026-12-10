@@ -218,17 +218,25 @@ pub async fn resolve_model(s: &GeminiSection, key: &str) -> String {
             }
             None => {
                 tracing::warn!(
-                    "gemini: в списке нет Live-моделей, беру {}",
-                    s.fallback_model
+                    "{}",
+                    crate::tr!(
+                        "gemini: в списке нет Live-моделей, беру {}",
+                        "gemini: no Live models in the list, using {}",
+                        s.fallback_model
+                    )
                 );
                 bare(&s.fallback_model).to_string()
             }
         },
         Err(e) => {
             tracing::warn!(
-                "gemini: список моделей: {}; беру {}",
-                strip_key(&format!("{e:#}"), key),
-                s.fallback_model
+                "{}",
+                crate::tr!(
+                    "gemini: список моделей: {}; беру {}",
+                    "gemini: model list: {}; using {}",
+                    strip_key(&format!("{e:#}"), key),
+                    s.fallback_model
+                )
             );
             bare(&s.fallback_model).to_string()
         }
@@ -419,8 +427,17 @@ pub async fn run(cfg: Arc<GeminiConfig>, params: CallParams, io: &mut EngineIo) 
         tokio_tungstenite::connect_async(url.as_str()),
     )
     .await
-    .context("gemini: таймаут подключения")?
-    .map_err(|e| anyhow::anyhow!("gemini: подключение: {}", strip_key(&e.to_string(), &key)))?;
+    .context(crate::trs!(
+        "gemini: таймаут подключения",
+        "gemini: connection timeout"
+    ))?
+    .map_err(|e| {
+        anyhow::anyhow!(crate::tr!(
+            "gemini: подключение: {}",
+            "gemini: connect: {}",
+            strip_key(&e.to_string(), &key)
+        ))
+    })?;
     let (mut sink, mut src) = ws.split();
 
     let voice = params.voice.clone().or_else(|| s.voice.clone());
@@ -441,12 +458,18 @@ pub async fn run(cfg: Arc<GeminiConfig>, params: CallParams, io: &mut EngineIo) 
     tokio::pin!(deadline);
     loop {
         tokio::select! {
-            _ = &mut deadline => bail!("gemini: нет setupComplete за 15 с"),
+            _ = &mut deadline => bail!(crate::tr!(
+                "gemini: нет setupComplete за 15 с",
+                "gemini: no setupComplete within 15 s"
+            )),
             msg = src.next() => {
                 let ev = match parse(msg)? {
                     Parsed::Json(v) => v,
                     Parsed::Skip => continue,
-                    Parsed::Closed(r) => bail!("gemini: сервер закрыл соединение до setupComplete: {r}"),
+                    Parsed::Closed(r) => bail!(crate::tr!(
+                        "gemini: сервер закрыл соединение до setupComplete: {r}",
+                        "gemini: the server closed the connection before setupComplete: {r}"
+                    )),
                 };
                 if ev.get("setupComplete").is_some() { break; }
                 if let Some(e) = ev.get("error") { bail!("gemini: {e}"); }
@@ -580,7 +603,13 @@ pub async fn run(cfg: Arc<GeminiConfig>, params: CallParams, io: &mut EngineIo) 
                     }
                 }
                 if ev.get("goAway").is_some() {
-                    tracing::info!("gemini: goAway, сессия скоро закроется");
+                    tracing::info!(
+                        "{}",
+                        crate::tr!(
+                            "gemini: goAway, сессия скоро закроется",
+                            "gemini: goAway, the session will close soon"
+                        )
+                    );
                 }
                 if let Some(e) = ev.get("error") {
                     let _ = io.evt_tx.send(ServerMsg::Error { message: format!("gemini: {e}") }).await;
@@ -597,8 +626,11 @@ pub async fn run(cfg: Arc<GeminiConfig>, params: CallParams, io: &mut EngineIo) 
     if over.is_some() {
         rt.notify(
             "budget",
-            "Колонка: лимит трат",
-            "Лимит трат на платные API исчерпан.",
+            &crate::tr!("Колонка: лимит трат", "Speaker: spending limit"),
+            &crate::tr!(
+                "Лимит трат на платные API исчерпан.",
+                "The spending limit for paid APIs is reached."
+            ),
         );
     }
     let _ = io.evt_tx.send(ServerMsg::End { reason: end_reason }).await;

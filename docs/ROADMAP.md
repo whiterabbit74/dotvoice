@@ -7,9 +7,9 @@
 1. Этапы C–N не начаты на колонке: колонка в пути. Код этапа 4 (K) и музыки (M1–M2) написан и проверен только на заглушках.
 2. A1 (выбор хоста), A3 (снятие веб-сессии), I1 (выбор движков и ключей) решает владелец. Агент их не делает и ключи не создаёт.
 3. Задачи E3, G1, G2, G4, G5, J1–J4 — исследовательские: результат не гарантирован.
-4. Платформы Mac и aarch64 не собирались (A2 может упасть на сборке Opus: тогда нужен `cmake`). ARMv7 для Echo собирается `tools/build-arm.sh` и проверен только в qemu. aarch64 для Echo не нужен (`HARDWARE.md`).
+4. Платформы Mac и aarch64 не собирались (A2 может упасть на сборке Opus: тогда нужен `cmake`). ARMv7 для Echo собирается `tools/build-arm.sh` и проверен только в qemu. aarch64 для Echo не нужен (`HARDWARE.ru.md`).
 5. Нагрузка edge на Echo — оценка (qemu), не замер: H6, N9. Автозапуск, провижининг, часы/TLS, AirPlay 1 сделаны в коде, на Echo не проверены: H2, H3, H7, N1, M4.
-6. Этап H (всё на Echo) зависит от непроверенного поведения прошивки: `ON-DEVICE.md`, раздел NOT DONE.
+6. Этап H (всё на Echo) зависит от непроверенного поведения прошивки: `ON-DEVICE.ru.md`, раздел NOT DONE.
 7. K6 (несколько слов на одной Echo) и N10 (AirPlay 2 на колонке) — исследовательские.
 8. Этап N (радио, подкасты, сон, ночь, дослушивание, сценарии, кольцо, поиск телефона, 3.5 мм) проверен только на заглушках.
 9. Apple Music (M2) требует платной подписки и входа владельца в Music Assistant. Агент не входит.
@@ -331,7 +331,7 @@
 
 ## Этап H. Всё на самой Echo (без домашнего сервера)
 
-Описание режима: `docs/ON-DEVICE.md`. Нужна Echo, один раз подготовленная полным контроллером EchoMuse.
+Описание режима: `docs/ON-DEVICE.ru.md`. Нужна Echo, один раз подготовленная полным контроллером EchoMuse.
 
 ### H1. Собрать бинарник для Echo
 
@@ -342,7 +342,7 @@
   3. Выполни `qemu-arm-static dotvoice/target/armv7-unknown-linux-musleabihf/release/dotvoice --version`.
   4. Запусти `qemu-arm-static <бинарник> edge --engine mock --listen 127.0.0.1:8767` и в другом терминале `python3 tools/fake_echo.py`.
 - Критерий: `fake_echo.py` печатает `OK`.
-- Примечание: Echo Dot 2 = 4× Cortex-A53 (`HARDWARE.md`). Цель остаётся armv7: она работает на обоих ядрах Echo. Не ставь `RUSTFLAGS_ARM=-C target-cpu=cortex-a53`, пока H6 не покажет, что CPU не хватает.
+- Примечание: Echo Dot 2 = 4× Cortex-A53 (`HARDWARE.ru.md`). Цель остаётся armv7: она работает на обоих ядрах Echo. Не ставь `RUSTFLAGS_ARM=-C target-cpu=cortex-a53`, пока H6 не покажет, что CPU не хватает.
 
 ### H2. Положить dotvoice на Echo (провижининг) — СДЕЛАНО в коде: `tools/provision.sh`
 
@@ -397,7 +397,7 @@
   3. Во время звонка запиши `grep -E 'VmRSS|VmHWM' /proc/$(pidof dotvoice)/status`.
   4. После звонка найди в логе сервера EchoMuse (`/tmp/server.log`) строки `underrun`.
   5. Из лога dotvoice выпиши время от wake до `ready` и до первого звука ответа.
-  6. Запиши цифры в таблицу «Перенос на Echo Dot 2» в `docs/HARDWARE.md`, поменяй «оценка» на «замер».
+  6. Запиши цифры в таблицу «Перенос на Echo Dot 2» в `docs/HARDWARE.ru.md`, поменяй «оценка» на «замер».
 - Критерий: `VmHWM` dotvoice < 80 МБ; `dotvoice` в `top` < 50% одного ядра в среднем; новых `underrun` за звонок нет. Если CPU > 50%: собери с `RUSTFLAGS_ARM='-C target-cpu=cortex-a53'` и повтори; если не помогло — режим через сервер.
 
 ### H7. Автозапуск edge на Echo — СДЕЛАНО в коде: `tools/edge-autostart.sh`
@@ -616,7 +616,7 @@
 
 - Условие: N2, M4.
 - Шаги: в edge включи радио, задай вопрос голосом, потом AirPlay 1 минуту. Каждые 10 с: `free -m`, `grep -E 'VmRSS|VmHWM' /proc/$(pidof dotvoice)/status /proc/$(pidof shairport-sync)/status`, `df -m /data`.
-- Критерий: `MemAvailable` не ниже 150 МБ; dotvoice VmHWM < 80 МБ; новых `underrun` в `/tmp/server.log` нет. Запиши числа в `docs/HARDWARE.md` (таблица «Бюджет»), поменяй «оценка» на «замер».
+- Критерий: `MemAvailable` не ниже 150 МБ; dotvoice VmHWM < 80 МБ; новых `underrun` в `/tmp/server.log` нет. Запиши числа в `docs/HARDWARE.ru.md` (таблица «Бюджет»), поменяй «оценка» на «замер».
 
 ### N10. AirPlay 2 (исследование, не начато)
 

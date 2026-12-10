@@ -138,13 +138,16 @@ pub fn ensure_fifo(path: &str, mode: u32) -> Result<()> {
             }
             return Ok(());
         }
-        Ok(_) => bail!("{path} есть, но это не fifo"),
+        Ok(_) => bail!(crate::tr!(
+            "{path} есть, но это не fifo",
+            "{path} exists but is not a fifo"
+        )),
         Err(_) => {}
     }
     if let Some(dir) = std::path::Path::new(path).parent() {
         std::fs::create_dir_all(dir).ok();
     }
-    let c = std::ffi::CString::new(path).context("путь fifo")?;
+    let c = std::ffi::CString::new(path).context(crate::trs!("путь fifo", "fifo path"))?;
     // SAFETY: c — корректная C-строка.
     let rc = unsafe { libc::mkfifo(c.as_ptr(), mode as libc::mode_t) };
     if rc != 0 {
@@ -212,7 +215,13 @@ fn reader(path: String, label: &'static str, tx: mpsc::Sender<Ev>) {
                 if e.kind() != std::io::ErrorKind::WouldBlock
                     && e.kind() != std::io::ErrorKind::Interrupted
                 {
-                    tracing::warn!("{label}: чтение {path}: {e}");
+                    tracing::warn!(
+                        "{}",
+                        crate::tr!(
+                            "{label}: чтение {path}: {e}",
+                            "{label}: reading {path}: {e}"
+                        )
+                    );
                     std::thread::sleep(Duration::from_secs(1));
                     break;
                 }
@@ -312,7 +321,11 @@ async fn supervise_child(label: &'static str, spec: ChildSpec) {
         let mut forced_restart = false;
         match c.spawn() {
             Ok(mut ch) => {
-                tracing::info!(cmd = %spec.command, "{label}: процесс запущен");
+                tracing::info!(
+                    cmd = %spec.command,
+                    "{}",
+                    crate::tr!("{label}: процесс запущен", "{label}: process started")
+                );
                 if let Some(cb) = &spec.on_line {
                     if let Some(out) = ch.stdout.take() {
                         let cb = Arc::clone(cb);
@@ -340,11 +353,23 @@ async fn supervise_child(label: &'static str, spec: ChildSpec) {
                 loop {
                     tokio::select! {
                         st = ch.wait() => {
-                            tracing::warn!("{label}: процесс завершился: {st:?}");
+                            tracing::warn!(
+                                "{}",
+                                crate::tr!(
+                                    "{label}: процесс завершился: {st:?}",
+                                    "{label}: process exited: {st:?}"
+                                )
+                            );
                             break;
                         }
                         _ = wait_notify(&spec.restart) => {
-                            tracing::info!("{label}: перезапуск процесса по запросу");
+                            tracing::info!(
+                                "{}",
+                                crate::tr!(
+                                    "{label}: перезапуск процесса по запросу",
+                                    "{label}: restarting the process on request"
+                                )
+                            );
                             stop_child(&mut ch).await;
                             forced_restart = true;
                             break;
@@ -357,7 +382,14 @@ async fn supervise_child(label: &'static str, spec: ChildSpec) {
                     }
                 }
             }
-            Err(e) => tracing::warn!("{label}: не запустить {}: {e}", spec.command),
+            Err(e) => tracing::warn!(
+                "{}",
+                crate::tr!(
+                    "{label}: не запустить {}: {e}",
+                    "{label}: cannot start {}: {e}",
+                    spec.command
+                )
+            ),
         }
         if forced_restart {
             backoff = 2;
@@ -393,7 +425,7 @@ pub async fn run_fifo(src: FifoSource, media: Arc<Media>) -> Result<()> {
     std::thread::Builder::new()
         .name(src.thread_name.into())
         .spawn(move || reader(path, label, tx))
-        .with_context(|| format!("поток {label}"))?;
+        .with_context(|| crate::tr!("поток {label}", "thread {label}"))?;
     let idle = Duration::from_secs(src.idle_s as u64);
     let mut s = Session::default();
     let mut pcm = PcmIn::new();
@@ -419,7 +451,7 @@ pub async fn run_fifo(src: FifoSource, media: Arc<Media>) -> Result<()> {
                         if let Some(rest) = pcm.flush() {
                             let _ = tx.send(rest).await;
                         }
-                        tracing::info!("{label}: конец");
+                        tracing::info!("{}", crate::tr!("{label}: конец", "{label}: end"));
                     }
                     pcm = PcmIn::new();
                 }
@@ -452,7 +484,14 @@ pub async fn run_fifo(src: FifoSource, media: Arc<Media>) -> Result<()> {
                                 }
                             }
                             if dropped > 0 && dropped_at.elapsed() >= Duration::from_secs(60) {
-                                tracing::warn!(dropped, "{label}: выброшены куски звука: очередь полна (с прошлой записи)");
+                                tracing::warn!(
+                                    dropped,
+                                    "{}",
+                                    crate::tr!(
+                                        "{label}: выброшены куски звука: очередь полна (с прошлой записи)",
+                                        "{label}: audio chunks dropped: queue full (since the last entry)"
+                                    )
+                                );
                                 dropped = 0;
                                 dropped_at = Instant::now();
                             }

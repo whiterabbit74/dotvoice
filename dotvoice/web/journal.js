@@ -4,15 +4,15 @@
 const J = { data: null, filter: "all", q: "", audio: null, playing: 0 };
 
 const ROUTE = {
-  local: ["команда", ""],
-  llm: ["модель", ""],
-  empty: ["не расслышала", "bad"],
-  error: ["ошибка", "bad"],
-  interrupted: ["прервано", ""],
-  echo: ["своё эхо, без ответа", ""],
+  local: [$t("команда"), ""],
+  llm: [$t("модель"), ""],
+  empty: [$t("не расслышала"), "bad"],
+  error: [$t("ошибка"), "bad"],
+  interrupted: [$t("прервано"), ""],
+  echo: [$t("своё эхо, без ответа"), ""],
 };
 
-const sec = (ms) => (ms / 1000).toFixed(1).replace(".", ",") + " с";
+const sec = (ms) => (ms / 1000).toFixed(1).replace(".", ",") + $t(" с");
 
 async function loadJournal() {
   try {
@@ -37,14 +37,14 @@ function dayLabel(d) {
   const now = new Date();
   const y = new Date(now.getTime() - 86400000);
   const dk = tzDayKey(d);
-  if (dk === tzDayKey(now)) return "Сегодня";
-  if (dk === tzDayKey(y)) return "Вчера";
+  if (dk === tzDayKey(now)) return $t("Сегодня");
+  if (dk === tzDayKey(y)) return $t("Вчера");
   const opts = { day: "numeric", month: "long" };
   if (window.dvTz) opts.timeZone = window.dvTz;
   try {
-    return d.toLocaleDateString("ru-RU", opts);
+    return d.toLocaleDateString(LOC, opts);
   } catch (e) {
-    return d.toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+    return d.toLocaleDateString(LOC, { day: "numeric", month: "long" });
   }
 }
 
@@ -77,7 +77,7 @@ async function playEntry(e, btn) {
     const r = await fetch("api/journal/" + e.id + "/audio", {
       headers: { Authorization: "Bearer " + token },
     });
-    if (!r.ok) throw new Error(r.status === 404 ? "звук уже удалён" : "ошибка " + r.status);
+    if (!r.ok) throw new Error(r.status === 404 ? $t("звук уже удалён") : $t("ошибка ") + r.status);
     const a = new Audio(URL.createObjectURL(await r.blob()));
     J.audio = a;
     J.playing = e.id;
@@ -102,35 +102,35 @@ function entryRow(e) {
   if (window.dvTz) opts.timeZone = window.dvTz;
   let hm;
   try {
-    hm = d.toLocaleTimeString("ru-RU", opts);
+    hm = d.toLocaleTimeString(LOC, opts);
   } catch (err) {
-    hm = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    hm = d.toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   }
   head.append(el("span", hm, "sub"));
   const [label, cls] = ROUTE[e.route] || [e.route, ""];
   head.append(el("span", label, "badge" + (cls ? " " + cls : "")));
   if (e.audio) {
     const p = el("button", "▶", "pk-play");
-    p.setAttribute("aria-label", "послушать, что услышал микрофон");
-    p.title = "Послушать, что услышал микрофон";
+    p.setAttribute("aria-label", $t("послушать, что услышал микрофон"));
+    p.title = $t("Послушать, что услышал микрофон");
     p.onclick = () => playEntry(e, p);
     head.append(p);
   }
   li.append(head);
 
-  const heard = el("div", e.heard ? "«" + e.heard + "»" : "— распознаватель вернул пустой текст —", "jheard");
+  const heard = el("div", e.heard ? quo(e.heard) : $t("— распознаватель вернул пустой текст —"), "jheard");
   if (!e.heard) heard.classList.add("muted");
   li.append(heard);
 
   const what = e.intent || (e.tools && e.tools.length ? e.tools.join(" · ") : "");
-  if (what) li.append(el("div", (e.intent ? "Команда: " : "Инструменты: ") + what, "jwhat"));
+  if (what) li.append(el("div", (e.intent ? $t("Команда: ") : $t("Инструменты: ")) + what, "jwhat"));
   if (e.reply) li.append(el("div", "→ " + e.reply, "jreply"));
   if (e.error) li.append(el("div", e.error, "jerr"));
 
   const meta = [];
-  if (e.audio_ms) meta.push("фраза " + sec(e.audio_ms));
-  if (e.stt_ms) meta.push("распознавание " + sec(e.stt_ms));
-  if (e.total_ms) meta.push("весь ход " + sec(e.total_ms));
+  if (e.audio_ms) meta.push($t("фраза ") + sec(e.audio_ms));
+  if (e.stt_ms) meta.push($t("распознавание ") + sec(e.stt_ms));
+  if (e.total_ms) meta.push($t("весь ход ") + sec(e.total_ms));
   if (e.stt) meta.push(e.stt);
   if (e.model) meta.push(e.model);
   li.append(el("div", meta.join(" · "), "sub"));
@@ -157,7 +157,7 @@ function renderJournal() {
   const all = d.entries || [];
   const bad = all.filter((e) => ["empty", "error"].includes(e.route)).length;
   $("jStats").textContent = all.length
-    ? `Всего ${all.length}, не расслышала или ошибка: ${bad}. Звук хранится для последних ${d.keep_audio} фраз.`
+    ? $t("Всего {all}, не расслышала или ошибка: {bad}. Звук хранится для последних {keep} фраз.", { all: all.length, bad, keep: d.keep_audio })
     : "";
 }
 

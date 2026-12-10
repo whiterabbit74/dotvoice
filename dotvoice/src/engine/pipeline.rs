@@ -229,7 +229,7 @@ pub async fn run(cfg: Arc<PipelineConfig>, params: CallParams, io: &mut EngineIo
             Some((c, res)) = cand_rx.recv() => {
                 checking = false;
                 let text = res.unwrap_or_else(|e| {
-                    tracing::warn!("stt кандидата: {e}");
+                    tracing::warn!("{}", crate::tr!("stt кандидата: {e}", "candidate stt: {e}"));
                     String::new()
                 });
                 let said = spoken.lock().unwrap().clone();
@@ -241,7 +241,12 @@ pub async fn run(cfg: Arc<PipelineConfig>, params: CallParams, io: &mut EngineIo
                     let _ = io.evt_tx.send(ServerMsg::SpeakerDuck { on: false }).await;
                 }
                 if echo_like {
-                    tracing::info!(heard = %text, strong = c.strong, "эхо или пусто: не отвечаю");
+                    tracing::info!(
+                        heard = %text,
+                        strong = c.strong,
+                        "{}",
+                        crate::tr!("эхо или пусто: не отвечаю", "echo or empty: not answering")
+                    );
                     let mut d = Draft::new(Arc::clone(&rt.journal), "pipeline", c.audio, MIC_RATE);
                     d.entry.heard = text;
                     d.finish("echo");
@@ -249,7 +254,12 @@ pub async fn run(cfg: Arc<PipelineConfig>, params: CallParams, io: &mut EngineIo
                     let _ = io.evt_tx.send(state(if busy { "speaking" } else { "listening" })).await;
                     continue;
                 }
-                tracing::info!(heard = %text, barge_in = p.barge_in, "фраза поверх ответа");
+                tracing::info!(
+                    heard = %text,
+                    barge_in = p.barge_in,
+                    "{}",
+                    crate::tr!("фраза поверх ответа", "phrase over the answer")
+                );
                 if p.barge_in {
                     if let Some(t) = turn.take() { t.abort(); }
                     speaker_busy = false;
@@ -267,7 +277,8 @@ pub async fn run(cfg: Arc<PipelineConfig>, params: CallParams, io: &mut EngineIo
                     }
                     Err(msg) => {
                         fails += 1;
-                        if !answered || fails >= 2 || msg.contains("лимит трат") {
+                        let limit = msg.contains("лимит трат") || msg.contains("spending limit");
+                        if !answered || fails >= 2 || limit {
                             if let Some(t) = turn.take() { t.abort(); }
                             return Err(super::Failover(msg).into());
                         }
@@ -276,8 +287,11 @@ pub async fn run(cfg: Arc<PipelineConfig>, params: CallParams, io: &mut EngineIo
                             let l = rt2.lang2();
                             notice::say(&rt2, Notice::TurnFailed, &l, &spk).await;
                         });
-                        rt.notify("pipeline_turn", "Колонка: ошибка конвейера",
-                            &msg.chars().take(160).collect::<String>());
+                        rt.notify(
+                            "pipeline_turn",
+                            &crate::tr!("Колонка: ошибка конвейера", "Speaker: pipeline error"),
+                            &msg.chars().take(160).collect::<String>(),
+                        );
                         None
                     }
                 };
@@ -385,7 +399,10 @@ pub async fn run(cfg: Arc<PipelineConfig>, params: CallParams, io: &mut EngineIo
                             .await
                             {
                                 Ok(r) => r.map_err(|e| format!("{e:#}")),
-                                Err(_) => Err("нет ответа за 10 с".into()),
+                                Err(_) => Err(crate::tr!(
+                                    "нет ответа за 10 с",
+                                    "no answer within 10 s"
+                                )),
                             };
                             let _ = tx.send((c, r)).await;
                         })));
@@ -424,10 +441,20 @@ pub async fn run(cfg: Arc<PipelineConfig>, params: CallParams, io: &mut EngineIo
                         p.min_speech_ms
                     };
                     let short = speech_ms < min_ms;
-                    tracing::info!(speech_ms, peak = seg_peak, thr, short, "vad: фраза");
+                    tracing::info!(
+                        speech_ms,
+                        peak = seg_peak,
+                        thr,
+                        short,
+                        "{}",
+                        crate::tr!("vad: фраза", "vad: phrase")
+                    );
                     if short {
                         let mut d = Draft::new(Arc::clone(&rt.journal), "pipeline", audio, MIC_RATE);
-                        d.entry.heard = format!("(коротко: {speech_ms} мс)");
+                        d.entry.heard = crate::tr!(
+                            "(коротко: {speech_ms} мс)",
+                            "(short: {speech_ms} ms)"
+                        );
                         d.finish("short");
                         continue;
                     }
@@ -455,8 +482,16 @@ pub async fn run(cfg: Arc<PipelineConfig>, params: CallParams, io: &mut EngineIo
     if let Some(t) = turn.take() {
         t.abort();
     }
-    tracing::info!(reason = %end_reason, answered, segments, peak = sess_peak,
-        floor = floor.level(), thr = floor.threshold(p.vad_rms), "pipeline: звонок окончен");
+    tracing::info!(
+        reason = %end_reason,
+        answered,
+        segments,
+        peak = sess_peak,
+        floor = floor.level(),
+        thr = floor.threshold(p.vad_rms),
+        "{}",
+        crate::tr!("pipeline: звонок окончен", "pipeline: call ended")
+    );
     let _ = io.evt_tx.send(ServerMsg::End { reason: end_reason }).await;
     Ok(())
 }
@@ -700,10 +735,12 @@ fn system_prompt(
         s.push_str("\n\n");
         s.push_str(&t);
     }
+    s.push_str("\n\n");
     if auto {
-        s.push_str("\n\n");
         s.push_str(&lang::reply_rule(rt.languages()));
         s.push_str(&format!(" This time answer in {}.", lang::name(lang)));
+    } else {
+        s.push_str(&lang::answer_in(lang));
     }
     s
 }
@@ -726,12 +763,23 @@ async fn stt_text(
         .as_deref()
         .is_some_and(|pr| echoes_prompt(&user, pr))
     {
-        tracing::info!("stt: вернулась подсказка вместо речи, считаю пустым");
+        tracing::info!(
+            "{}",
+            crate::tr!(
+                "stt: вернулась подсказка вместо речи, считаю пустым",
+                "stt: got the prompt back instead of speech, treating it as empty"
+            )
+        );
         user.clear();
     }
     let clean = strip_noise_tags(&user);
     if clean != user {
-        tracing::info!(raw = %user, heard = %clean, "stt: убраны пометки шума");
+        tracing::info!(
+            raw = %user,
+            heard = %clean,
+            "{}",
+            crate::tr!("stt: убраны пометки шума", "stt: noise marks removed")
+        );
         user = clean;
     }
     rt.budget.charge_use(Use::Stt {
@@ -774,7 +822,7 @@ async fn turn_inner(t: Turn, d: &mut Draft) -> Result<(Option<TurnResult>, &'sta
     let p = &cfg.section;
     let budget = &rt.budget;
     if budget.exceeded().is_some() && budget.is_paid(crate::config::EngineKind::Pipeline, &rt.cfg) {
-        anyhow::bail!("лимит трат исчерпан");
+        anyhow::bail!(crate::tr!("лимит трат исчерпан", "spending limit reached"));
     }
     d.entry.stt = format!("{:?}/{}", p.stt.provider, p.stt.model).to_lowercase();
     let user = match heard {
@@ -803,7 +851,11 @@ async fn turn_inner(t: Turn, d: &mut Draft) -> Result<(Option<TurnResult>, &'sta
 
     // Локальная команда: без LLM.
     if let Some(intent) = toolbox.local_intent(&user) {
-        tracing::info!(?intent, "локальная команда");
+        tracing::info!(
+            ?intent,
+            "{}",
+            crate::tr!("локальная команда", "local command")
+        );
         d.entry.intent = Some(format!("{intent:?}"));
         let reply = toolbox.run(intent, &lang).await;
         d.entry.reply = reply.clone();
@@ -948,7 +1000,12 @@ async fn turn_inner(t: Turn, d: &mut Draft) -> Result<(Option<TurnResult>, &'sta
         // Цена поиска от провайдера: всё, что сверх модели.
         let search_usd = cost.map(|(m, t)| (t - m).max(0.0));
         if searches > 0 || search_usd.is_some_and(|x| x > 1e-6) {
-            tracing::info!(searches, ?search_usd, "поиск на стороне модели");
+            tracing::info!(
+                searches,
+                ?search_usd,
+                "{}",
+                crate::tr!("поиск на стороне модели", "model-side search")
+            );
             budget.charge_use(Use::Search {
                 service: llm_service(llm),
                 count: searches.max(1),
@@ -956,7 +1013,12 @@ async fn turn_inner(t: Turn, d: &mut Draft) -> Result<(Option<TurnResult>, &'sta
             });
         }
         if text.trim().is_empty() && calls.iter().all(|c| c.name.is_empty()) {
-            tracing::warn!(stop = %stop, tok_out = tout, "модель не дала текста");
+            tracing::warn!(
+                stop = %stop,
+                tok_out = tout,
+                "{}",
+                crate::tr!("модель не дала текста", "the model gave no text")
+            );
         }
         if let Some(s) = splitter.finish() {
             let _ = say_tx.send(providers::speakable(&s)).await;
@@ -965,7 +1027,10 @@ async fn turn_inner(t: Turn, d: &mut Draft) -> Result<(Option<TurnResult>, &'sta
         let calls: Vec<_> = calls.into_iter().filter(|c| !c.name.is_empty()).collect();
         if anthropic {
             if stop == "refusal" {
-                tracing::warn!("Claude отказался отвечать");
+                tracing::warn!(
+                    "{}",
+                    crate::tr!("Claude отказался отвечать", "Claude refused to answer")
+                );
             }
             // pause_turn: сервер прервал долгий ход с поиском — продолжить.
             if calls.is_empty() && stop != "pause_turn" {

@@ -57,7 +57,7 @@ pub fn now_ms() -> i64 {
 /// Время из ответа SNTP (48 байт): transmit timestamp, мс Unix.
 pub fn parse_sntp(b: &[u8]) -> Result<i64> {
     if b.len() < 48 {
-        bail!("короткий ответ NTP");
+        bail!(crate::tr!("короткий ответ NTP", "short NTP reply"));
     }
     let mode = b[0] & 0x7;
     let stratum = b[1];
@@ -92,10 +92,18 @@ pub async fn sntp(server: &str) -> Result<i64> {
     let mut buf = [0u8; 64];
     let n = tokio::time::timeout(Duration::from_secs(3), sock.recv(&mut buf))
         .await
-        .map_err(|_| anyhow!("NTP {server}: нет ответа"))??;
+        .map_err(|_| {
+            anyhow!(crate::tr!(
+                "NTP {server}: нет ответа",
+                "NTP {server}: no reply"
+            ))
+        })??;
     let half = t0.elapsed().as_millis() as i64 / 2;
     if n < 48 || buf[24..32] != nonce {
-        bail!("NTP {server}: ответ не на наш запрос");
+        bail!(crate::tr!(
+            "NTP {server}: ответ не на наш запрос",
+            "NTP {server}: the reply is not for our request"
+        ));
     }
     Ok(parse_sntp(&buf[..n])? + half)
 }
@@ -113,7 +121,7 @@ pub async fn http_date(url: &str) -> Result<i64> {
         .headers()
         .get(reqwest::header::DATE)
         .and_then(|v| v.to_str().ok())
-        .ok_or_else(|| anyhow!("нет Date"))?;
+        .ok_or_else(|| anyhow!(crate::tr!("нет Date", "no Date header")))?;
     let ts = jiff::fmt::rfc2822::parse(d).context("Date")?.timestamp();
     Ok(ts.as_millisecond())
 }
@@ -133,11 +141,16 @@ fn step(ms: i64) -> std::result::Result<(), std::io::Error> {
 
 /// Узнать точное время с одного из NTP-серверов или по HTTP Date.
 pub async fn query(servers: &[String]) -> Result<(i64, String)> {
-    let mut last = anyhow!("нет серверов");
+    let mut last = anyhow!(crate::tr!("нет серверов", "no servers"));
     for s in servers {
         match sntp(s).await {
             Ok(ms) if plausible(ms) => return Ok((ms, s.clone())),
-            Ok(ms) => last = anyhow!("NTP {s}: странное время {ms}"),
+            Ok(ms) => {
+                last = anyhow!(crate::tr!(
+                    "NTP {s}: странное время {ms}",
+                    "NTP {s}: odd time {ms}"
+                ))
+            }
             Err(e) => last = e,
         }
     }
@@ -150,7 +163,12 @@ pub async fn query(servers: &[String]) -> Result<(i64, String)> {
                     .unwrap_or(url);
                 return Ok((ms, format!("http:{host}")));
             }
-            Ok(ms) => last = anyhow!("HTTP {url}: странное время {ms}"),
+            Ok(ms) => {
+                last = anyhow!(crate::tr!(
+                    "HTTP {url}: странное время {ms}",
+                    "HTTP {url}: odd time {ms}"
+                ))
+            }
             Err(e) => last = e.context(last.to_string()),
         }
     }
@@ -168,8 +186,7 @@ pub async fn sync(servers: &[String]) -> Result<bool> {
     tracing::info!(
         source = %source,
         drift_ms = ms - before,
-        "часы переведены"
-    );
+        "{}", crate::tr!("часы переведены", "clock set"));
     Ok(true)
 }
 
@@ -290,8 +307,7 @@ impl Clock {
                                 source = %source,
                                 drift_ms = delta,
                                 manual,
-                                "часы переведены"
-                            );
+                                "{}", crate::tr!("часы переведены", "clock set"));
                             let hook = self.on_step.lock().unwrap().clone();
                             if let Some(h) = hook {
                                 h(delta);
@@ -299,12 +315,19 @@ impl Clock {
                         }
                         Err(e) => {
                             let msg = if e.kind() == std::io::ErrorKind::PermissionDenied {
-                                "время проверено, но нет прав переводить системные часы (нужен root)"
-                                    .to_string()
+                                crate::tr!(
+                                    "время проверено, но нет прав переводить системные часы (нужен root)",
+                                    "time checked, but no permission to set the system clock (root needed)"
+                                )
                             } else {
                                 format!("clock_settime: {e}")
                             };
-                            tracing::warn!(source = %source, drift_ms = delta, "часы: {msg}");
+                            tracing::warn!(
+                                source = %source,
+                                drift_ms = delta,
+                                "{}",
+                                crate::tr!("часы: {msg}", "clock: {msg}")
+                            );
                             step_err = Some(msg);
                         }
                     }
@@ -313,8 +336,7 @@ impl Clock {
                         source = %source,
                         drift_ms = delta,
                         can_step = self.can_step,
-                        "часы проверены"
-                    );
+                        "{}", crate::tr!("часы проверены", "clock checked"));
                 }
 
                 let now_s = now_ms() / 1000;
@@ -366,13 +388,12 @@ impl Clock {
                         tracing::info!(
                             source = ?st.source,
                             step_ms = ?st.last_step_ms,
-                            "часы Echo выставлены"
-                        );
+                            "{}", crate::tr!("часы Echo выставлены", "Echo clock set"));
                     }
                     pause = SYNC_INTERVAL;
                 }
                 Err(e) => {
-                    tracing::warn!("часы: {e:#}");
+                    tracing::warn!("{}", crate::tr!("часы: {e:#}", "clock: {e:#}"));
                     pause = (pause * 2).min(Duration::from_secs(300));
                 }
             }

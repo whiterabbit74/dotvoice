@@ -1,53 +1,76 @@
-# Музыка: Apple Music и AirPlay на Echo Dot 2
+# Music by voice: Spotify and Apple Music
 
-Сверено 2026-12-02 по коду и документации EchoMuse (`bf38d85`) и документации Music Assistant. На колонке не проверено.
+[Русская версия](MUSIC.ru.md)
 
-## NOT DONE / NEEDS ATTENTION
+What plays on the speaker with nothing else: radio, podcasts, sleep sounds and AirPlay from
+an iPhone or a Mac (any app, Spotify and Apple Music included). See [MEDIA.md](MEDIA.md).
+This page is about asking for music by voice: Spotify through its Web API, and Apple Music
+through Home Assistant and Music Assistant.
 
-1. Ничего не проверено на Echo, в Home Assistant и в Music Assistant владельца.
-2. AirPlay сделан в dotvoice (`docs/MEDIA.md`), на Echo и с iPhone не проверен (ROADMAP M3, M4). Старый мост ffmpeg → HA убран.
-3. Провайдер Apple Music в Music Assistant неофициальный: нужна платная подписка, вход через страницу самого Music Assistant (`http://<MA>:8095`), токен живёт ~180 дней. Вход делает владелец.
-4. Sendspin в EchoMuse помечен как Early Access (EchoMuse `docs/configuration.md`, раздел 07).
-5. Готового приёмника AirPlay внутри Music Assistant мы не нашли. Сообщения о проблемах MA → shairport-sync по AirPlay 2 встречаются (форум MA), к нашему направлению (iPhone → shairport) не относятся, но проверить надо.
-6. Как EchoMuse отдаёт HA-плееру поток `media_player.play_media` с внешним URL (ffmpeg), проверено только чтением кода и документации.
+The Apple Music path has been checked against the code and docs of EchoMuse and Music
+Assistant, not on a real setup. The Apple Music provider in Music Assistant is unofficial: it
+needs a paid subscription and a sign-in on Music Assistant's own page, and its token lasts
+about 180 days. Sendspin in EchoMuse is marked Early Access.
 
-## Что уже есть в EchoMuse
+## What EchoMuse has
 
-| Что | Есть? | Как включить |
+| What | Is it there? | How to turn it on |
 |---|---|---|
-| Apple Music напрямую | Нет | — |
-| AirPlay-приёмник на Echo | Нет (в коде нет AirPlay и shairport) | — |
-| Плеер Music Assistant (Sendspin) | Да, Early Access | EchoMuse `sendspinEnabled` (его `docs/configuration.md`, раздел 07). Echo появляется плеером в Music Assistant. |
-| `media_player` в Home Assistant с `play_media` | Да, звук через ffmpeg контроллера | Работает, когда Echo подключена к HA через ESPHome-интеграцию EchoMuse. |
-| Bluetooth-колонка (телефон → Echo по BT) | Нет | Bluetooth-прокси EchoMuse только BLE и отключает штатное сопряжение. |
+| Apple Music directly | no | — |
+| Music Assistant player (Sendspin) | yes, Early Access | EchoMuse `sendspinEnabled` (its `docs/configuration.md`, section 07). The Echo shows up as a player in Music Assistant |
+| `media_player` in Home Assistant with `play_media` | yes, sound through the controller's ffmpeg | works when the Echo is connected to HA through EchoMuse's ESPHome integration |
+| Bluetooth speaker (phone → Echo over BT) | no | EchoMuse's Bluetooth proxy is BLE only |
 
-## Что добавлено в этот пакет
+## What dotvoice adds
 
-1. **Голосом через dotvoice** (`[music]` в `dotvoice.toml`): «включи музыку Queen», «поставь альбом …», «пауза», «дальше», «выключи музыку», «play …».
-   - Локальная команда в `pipeline` без LLM и инструменты `play_music` / `music_control` для `pipeline`, `openai_realtime`, `gemini_live`.
-   - dotvoice вызывает в Home Assistant `music_assistant.play_media` (`entity_id`, `media_id`, `media_type`) или `media_player.media_pause|media_play|media_stop|media_next_track`.
-   - Плеер колонки: `players = { "<device_id>" = "media_player.…" }` или `default_player`.
-   - Тест: `dotvoice/tests/stage4.rs`, `music_through_home_assistant`.
-2. **Скрипт для дашборда HA**: `deploy/homeassistant/dotvoice.yaml`, `script.dotvoice_play_music`.
-3. **AirPlay с iPhone**: `docs/MEDIA.md`. На колонке — AirPlay 1 (shairport-sync под armv7 запускает dotvoice), через сервер — AirPlay 2 (`deploy/airplay/`). Звук идёт в dotvoice через fifo, без HA и ffmpeg.
-4. **dotvoice не ломает музыку**: хук подменяет только голосовой ход и, как оригинал, вызывает `em_player.interrupt` в начале и `em_player.resume_interrupted` в конце. `tools/mode.sh` меняет только файл режима. Проверено только на поддельных модулях (`controller-hook/tests/test_hook_mock.py`).
+1. **Voice commands** (`[music]` in `dotvoice.toml`): "play Queen", "play the album …",
+   "pause", "next", "stop the music".
+   - A local command in `pipeline` without the LLM, and the tools `play_music` /
+     `music_control` for `pipeline`, `openai_realtime` and `gemini_live`.
+   - dotvoice calls `music_assistant.play_media` (`entity_id`, `media_id`, `media_type`) or
+     `media_player.media_pause|media_play|media_stop|media_next_track` in Home Assistant.
+   - The speaker's player: `players = { "<device_id>" = "media_player.…" }` or
+     `default_player`.
+   - Test: `dotvoice/tests/stage4.rs`, `music_through_home_assistant`.
+2. **A script for the HA dashboard**: `deploy/homeassistant/dotvoice.yaml`,
+   `script.dotvoice_play_music`.
 
-## Как включить Apple Music голосом (по шагам)
+## Apple Music by voice, step by step
 
-1. В Home Assistant установить Music Assistant (интеграция и сервер).
-2. В EchoMuse включить Sendspin (`sendspinEnabled`). Echo должна появиться плеером в Music Assistant и сущностью `media_player.…` в HA.
-3. Владелец: в Music Assistant добавить провайдер Apple Music и войти на странице самого MA (`http://<MA>:8095`).
-4. В HA: Разработчик → Действия → `music_assistant.play_media`, `entity_id` колонки, `media_id: Queen`. Музыка должна зазвучать на Echo.
-5. В `dotvoice.toml`: `[home_assistant] enabled = true`, `[music] enabled = true`, `default_player = "<entity_id из шага 4>"`.
-6. `dotvoice check-config` → строка «музыка: включено». Сказать колонке «включи музыку Queen».
+1. Install Music Assistant in Home Assistant (the integration and the server).
+2. Turn on Sendspin in EchoMuse (`sendspinEnabled`). The Echo should appear as a player in
+   Music Assistant and as a `media_player.…` entity in HA.
+3. Add the Apple Music provider in Music Assistant and sign in on its page
+   (`http://<MA>:8095`).
+4. In HA: Developer tools → Actions → `music_assistant.play_media` with the speaker's
+   `entity_id` and `media_id: Queen`. Music should play on the Echo.
+5. In `dotvoice.toml`: `[home_assistant] enabled = true`, `[music] enabled = true`,
+   `default_player = "<entity_id from step 4>"`.
+6. `dotvoice check-config` shows that music is on. Say "play Queen" to the speaker.
 
-## AirPlay
+## Spotify by voice
 
-Выбран вариант «shairport-sync → fifo → dotvoice»: задержка = буфер AirPlay + `idle_s` на паузе, без HA. Подробно — `docs/MEDIA.md`.
+With a Spotify Connect receiver on the speaker (see [MEDIA.md](MEDIA.md)), voice commands
+("play Queen", "pause", "resume", "next", "back", "what's playing") go through the Spotify
+Web API (`dotvoice/src/spotify.rs`); the same works through `POST /api/media`.
 
-## Источники
+1. Create an app in the Spotify developer dashboard with the redirect URI
+   `http://127.0.0.1:8888/callback` (Spotify doesn't accept the name `localhost`).
+2. `python3 tools/spotify-login.py`: signs in in the browser and writes `SPOTIFY_CLIENT_ID`,
+   `SPOTIFY_CLIENT_SECRET` and `SPOTIFY_REFRESH_TOKEN` into `dotvoice.env` (mode 600; the
+   values are never printed). `--check` tests the refresh token.
+3. `[spotify] enabled = true` in `dotvoice.toml`, `name` = the speaker's name in Spotify
+   Connect.
 
-- EchoMuse: https://github.com/wilbowes/EchoMuse (`bf38d85`), `docs/configuration.md` разделы 07 (Sendspin) и Bluetooth.
+The receiver is not in the release. `tools/build-librespot-arm.sh` builds `librespot`, but
+Spotify refuses audio keys to newer accounts in every librespot version (librespot issue
+#1649); the official Spotify Soloist works but has to be obtained separately. Without a
+receiver, play Spotify on the phone and send it to the speaker over AirPlay.
+
+## Sources
+
+- EchoMuse: https://github.com/wilbowes/EchoMuse, `docs/configuration.md` sections 07
+  (Sendspin) and Bluetooth.
 - Music Assistant, Apple Music: https://www.music-assistant.io/music-providers/apple-music/
-- Home Assistant, Music Assistant `play_media`: https://www.home-assistant.io/integrations/music_assistant/
-- shairport-sync: https://github.com/mikebrady/shairport-sync
+- Home Assistant, Music Assistant `play_media`:
+  https://www.home-assistant.io/integrations/music_assistant/

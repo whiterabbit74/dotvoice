@@ -1,9 +1,9 @@
-# Повседневный набор: ChatGPT по подписке на слово, кнопка — дешёвый конвейер
-# с таймерами; если ChatGPT не поднялся — OpenAI Realtime, потом конвейер.
-# Лимит трат, оповещения на телефон, управление из HA и iPhone, музыка.
-# В .env: OPENAI_API_KEY, HA_TOKEN, NTFY_TOPIC, DOTVOICE_CONTROL_TOKEN.
+# An everyday set: ChatGPT on your subscription for the wake word, the button goes to a
+# cheap pipeline with timers; if ChatGPT doesn't come up, OpenAI Realtime, then the
+# pipeline. A spending limit, phone notifications, control from HA and iPhone, music.
+# In .env: OPENAI_API_KEY, HA_TOKEN, NTFY_TOPIC, DOTVOICE_CONTROL_TOKEN.
 engine = "chatgpt"
-language = "ru-RU"
+language = "en-US"
 fallback = ["openai_realtime", "pipeline"]
 [routes]
 button = "pipeline"

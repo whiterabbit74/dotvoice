@@ -140,11 +140,10 @@ pub async fn transcribe(
                 .context("STT openrouter")?
         }
     };
-    let v: Value = check(r, "STT")
-        .await?
-        .json()
-        .await
-        .context("STT: ответ не JSON")?;
+    let v: Value = check(r, "STT").await?.json().await.context(crate::trs!(
+        "STT: ответ не JSON",
+        "STT: the response is not JSON"
+    ))?;
     Ok(v.get("text")
         .and_then(|t| t.as_str())
         .unwrap_or("")
@@ -172,7 +171,10 @@ pub async fn speak(
         TtsProvider::Openai => {
             let fmt = c.format.as_deref().unwrap_or("pcm");
             if fmt != "pcm" && fmt != "wav" {
-                bail!("[pipeline.tts] format: pcm или wav");
+                bail!(crate::tr!(
+                    "[pipeline.tts] format: pcm или wav",
+                    "[pipeline.tts] format: pcm or wav"
+                ));
             }
             let mut body =
                 json!({"model": c.model, "input": text, "voice": c.voice, "response_format": fmt});
@@ -214,7 +216,11 @@ pub async fn speak(
                     .chars()
                     .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-')
             {
-                anyhow::bail!("ElevenLabs: недопустимый голос {:?}", c.voice);
+                anyhow::bail!(crate::tr!(
+                    "ElevenLabs: недопустимый голос {:?}",
+                    "ElevenLabs: invalid voice {:?}",
+                    c.voice
+                ));
             }
             let url = format!(
                 "{base}/v1/text-to-speech/{}/stream?output_format=pcm_{}",
@@ -232,7 +238,10 @@ pub async fn speak(
         TtsProvider::Openrouter => {
             let fmt = c.format.as_deref().unwrap_or("pcm");
             if fmt != "pcm" && fmt != "wav" {
-                bail!("[pipeline.tts] format: pcm или wav");
+                bail!(crate::tr!(
+                    "[pipeline.tts] format: pcm или wav",
+                    "[pipeline.tts] format: pcm or wav"
+                ));
             }
             let mut body =
                 json!({"model": c.model, "input": text, "voice": c.voice, "response_format": fmt});
@@ -278,7 +287,10 @@ pub async fn speak(
     let mut carry: Option<u8> = None;
     let mut rs: Option<dsp::Resampler> = None;
     while let Some(chunk) = stream.next().await {
-        let chunk = chunk.context("TTS: обрыв потока")?;
+        let chunk = chunk.context(crate::trs!(
+            "TTS: обрыв потока",
+            "TTS: the stream broke off"
+        ))?;
         let mut bytes: Vec<u8> = chunk.to_vec();
         if let Some(h) = head.as_mut() {
             h.extend_from_slice(&bytes);
@@ -289,7 +301,10 @@ pub async fn speak(
                     bytes = h[off..].to_vec();
                     head = None;
                 }
-                None if h.len() > 8192 => bail!("TTS: не WAV PCM 16 бит"),
+                None if h.len() > 8192 => bail!(crate::tr!(
+                    "TTS: не WAV PCM 16 бит",
+                    "TTS: not 16-bit PCM WAV"
+                )),
                 None => continue,
             }
         }
@@ -309,7 +324,10 @@ pub async fn speak(
         }
     }
     if head.is_some() {
-        return Err(anyhow!("TTS: пустой ответ"));
+        return Err(anyhow!(crate::tr!(
+            "TTS: пустой ответ",
+            "TTS: empty response"
+        )));
     }
     Ok(())
 }
@@ -328,7 +346,11 @@ async fn speak_command(c: &TtsSection, text: &str, out: &mpsc::Sender<Vec<i16>>)
     // Голос приходит и со страницы (связки, превью): в аргумент программы —
     // только имя, без путей, флагов и пробелов.
     if !command_voice_ok(&c.voice) {
-        bail!("[pipeline.tts] недопустимый голос {:?}", c.voice);
+        bail!(crate::tr!(
+            "[pipeline.tts] недопустимый голос {:?}",
+            "[pipeline.tts] invalid voice {:?}",
+            c.voice
+        ));
     }
     let args: Vec<String> = c
         .command
@@ -336,9 +358,12 @@ async fn speak_command(c: &TtsSection, text: &str, out: &mpsc::Sender<Vec<i16>>)
         .enumerate()
         .map(|(i, a)| if i == 0 { a.clone() } else { a.replace("{voice}", &c.voice) })
         .collect();
-    let (prog, rest) = args
-        .split_first()
-        .ok_or_else(|| anyhow!("[pipeline.tts] command пустой"))?;
+    let (prog, rest) = args.split_first().ok_or_else(|| {
+        anyhow!(crate::tr!(
+            "[pipeline.tts] command пустой",
+            "[pipeline.tts] command is empty"
+        ))
+    })?;
     let mut child = tokio::process::Command::new(prog)
         .args(rest)
         .stdin(std::process::Stdio::piped())
@@ -376,7 +401,10 @@ async fn speak_command(c: &TtsSection, text: &str, out: &mpsc::Sender<Vec<i16>>)
     }
     let st = child.wait().await?;
     if !st.success() {
-        bail!("TTS command: код {st}");
+        bail!(crate::tr!(
+            "TTS command: код {st}",
+            "TTS command: exit {st}"
+        ));
     }
     Ok(())
 }
@@ -463,7 +491,9 @@ pub async fn chat_stream(
     let mut cost = None;
     let mut finish = String::new();
     while let Some(chunk) = stream.next().await {
-        buf.extend_from_slice(&chunk.context("LLM: обрыв")?);
+        buf.extend_from_slice(
+            &chunk.context(crate::trs!("LLM: обрыв", "LLM: the stream broke off"))?,
+        );
         while let Some(line) = sse_line(&mut buf) {
             let Some(data) = line.strip_prefix("data:") else {
                 continue;
@@ -514,7 +544,10 @@ pub async fn chat_stream(
                     let i = tc.get("index").and_then(|i| i.as_u64()).unwrap_or(0) as usize;
                     // Индекс из потока: огромный растил бы вектор до OOM.
                     if i >= MAX_STREAM_INDEX {
-                        bail!("LLM: странный index вызова {i}");
+                        bail!(crate::tr!(
+                            "LLM: странный index вызова {i}",
+                            "LLM: odd call index {i}"
+                        ));
                     }
                     while calls.len() <= i {
                         calls.push(ToolCall::default());
@@ -573,7 +606,9 @@ pub async fn messages_stream(
     let (mut tin, mut tout, mut searches) = (0u64, 0u64, 0u64);
     let mut stop = String::new();
     'read: while let Some(chunk) = stream.next().await {
-        buf.extend_from_slice(&chunk.context("Claude: обрыв")?);
+        buf.extend_from_slice(
+            &chunk.context(crate::trs!("Claude: обрыв", "Claude: the stream broke off"))?,
+        );
         while let Some(line) = sse_line(&mut buf) {
             let Some(data) = line.strip_prefix("data:") else {
                 continue;
@@ -583,7 +618,10 @@ pub async fn messages_stream(
             };
             let idx = v["index"].as_u64().unwrap_or(0) as usize;
             if idx >= MAX_STREAM_INDEX {
-                bail!("LLM: странный index блока {idx}");
+                bail!(crate::tr!(
+                    "LLM: странный index блока {idx}",
+                    "LLM: odd block index {idx}"
+                ));
             }
             match v["type"].as_str().unwrap_or("") {
                 "message_start" => {
@@ -645,8 +683,12 @@ pub async fn messages_stream(
                     {
                         let raw = std::mem::take(&mut partial[idx]);
                         if !raw.trim().is_empty() {
-                            b["input"] = serde_json::from_str(&raw)
-                                .with_context(|| format!("Claude: аргументы инструмента: {raw}"))?;
+                            b["input"] = serde_json::from_str(&raw).with_context(|| {
+                                crate::tr!(
+                                    "Claude: аргументы инструмента: {raw}",
+                                    "Claude: tool arguments: {raw}"
+                                )
+                            })?;
                         } else if !b["input"].is_object() {
                             b["input"] = json!({});
                         }

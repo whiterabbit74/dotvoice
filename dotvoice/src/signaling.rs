@@ -169,7 +169,10 @@ pub async fn exchange(
         if !r.status().is_success() {
             bail!("realtime/status: {} (HTTP {})", reject_kind(&r), r.status());
         }
-        let v: Value = r.json().await.context("realtime/status: не JSON")?;
+        let v: Value = r.json().await.context(crate::trs!(
+            "realtime/status: не JSON",
+            "realtime/status: not JSON"
+        ))?;
         chatreq = v
             .pointer("/chatreq/token")
             .or_else(|| v.get("chatreq_token"))
@@ -190,7 +193,10 @@ pub async fn exchange(
         .send()
         .await
         .context("GET /backend-api/models")?;
-        let v: Value = r.json().await.context("models: не JSON")?;
+        let v: Value = r
+            .json()
+            .await
+            .context(crate::trs!("models: не JSON", "models: not JSON"))?;
         backend_model = v
             .get("default_model_slug")
             .and_then(|m| m.as_str())
@@ -199,7 +205,7 @@ pub async fn exchange(
     }
     let session = session_json(o, &sid, chatreq.as_deref(), backend_model.as_deref());
     let url = format!("{}{}?dcid=0", o.upstream, o.mode.path());
-    let mut last_err = anyhow!("сигналинг не выполнен");
+    let mut last_err = anyhow!(crate::tr!("сигналинг не выполнен", "signaling failed"));
     for attempt in 0..2 {
         if attempt == 1 {
             tokio::time::sleep(Duration::from_secs(1)).await;

@@ -4,26 +4,26 @@
 const SP = { period: "7d" };
 
 const SP_KIND = {
-  stt: ["Распознавание", "#ff9f0a"],
-  llm: ["Модель", "#0a84ff"],
-  tts: ["Голос", "#bf5af2"],
+  stt: [$t("Распознавание"), "#ff9f0a"],
+  llm: [$t("Модель"), "#0a84ff"],
+  tts: [$t("Голос"), "#bf5af2"],
   realtime: ["OpenAI Realtime", "#30b0c7"],
   gemini_live: ["Gemini Live", "#32d74b"],
-  search: ["Поиск", "#8e8e93"],
-  other: ["Прочее", "#636366"],
+  search: [$t("Поиск"), "#8e8e93"],
+  other: [$t("Прочее"), "#636366"],
 };
 const SP_SERVICE = { openai: "OpenAI", elevenlabs: "ElevenLabs", openrouter: "OpenRouter", anthropic: "Anthropic", google: "Google" };
 
-const num = (v, d = 1) => v.toLocaleString("ru-RU", { maximumFractionDigits: d });
-const thousands = (v) => (v >= 1000 ? num(v / 1000) + " тыс." : String(v));
+const num = (v, d = 1) => v.toLocaleString(LOC, { maximumFractionDigits: d });
+const thousands = (v) => (v >= 1000 ? num(v / 1000) + $t(" тыс.") : String(v));
 
 function spVolume(l) {
   const p = [];
-  if (l.secs) p.push(l.secs >= 90 ? num(l.secs / 60) + " мин" : num(l.secs, 0) + " с");
-  if (l.tok_in || l.tok_out) p.push(thousands(l.tok_in || 0) + " ток. вх / " + thousands(l.tok_out || 0) + " вых");
-  if (l.chars) p.push(thousands(l.chars) + " симв.");
-  if (l.kind === "search") p.push(l.count + " запр.");
-  else if (l.count) p.push(l.count + " раз");
+  if (l.secs) p.push(l.secs >= 90 ? num(l.secs / 60) + $t(" мин") : num(l.secs, 0) + $t(" с"));
+  if (l.tok_in || l.tok_out) p.push(thousands(l.tok_in || 0) + $t(" ток. вх / ") + thousands(l.tok_out || 0) + $t(" вых"));
+  if (l.chars) p.push(thousands(l.chars) + $t(" симв."));
+  if (l.kind === "search") p.push(l.count + $t(" запр."));
+  else if (l.count) p.push(l.count + $t(" раз"));
   return p.join(" · ");
 }
 
@@ -38,13 +38,14 @@ async function loadSpend() {
 function renderSpendReport(d) {
   const r = d.report || { lines: [], days: [], hours: [], total_usd: 0 };
   const total = Math.max(0, r.total_usd || 0);
-  const dm = (d) => d.slice(5).split("-").reverse().join(".");
+  const dm = (d) =>
+    LANG === "ru" ? d.slice(5).split("-").reverse().join(".") : new Date(d + "T12:00").toLocaleDateString(LOC, { month: "short", day: "numeric" });
   const isToday = SP.period === "today" || (r.from && r.from === r.to);
   const hours = Array.isArray(r.hours) ? r.hours : [];
   $("spTotal").textContent =
-    money(total) + (r.from === r.to ? " за сегодня" : " за " + dm(r.from) + " – " + dm(r.to));
+    money(total) + (r.from === r.to ? $t(" за сегодня") : $t(" за ") + dm(r.from) + " – " + dm(r.to));
   if ($("spHeading")) {
-    $("spHeading").textContent = isToday ? "По часам и сервисам" : "По дням и сервисам";
+    $("spHeading").textContent = isToday ? $t("По часам и сервисам") : $t("По дням и сервисам");
   }
 
   // Столбики по часам (для «Сегодня» показываем всегда 00..23) или по дням.
@@ -57,7 +58,7 @@ function renderSpendReport(d) {
     const nowH = typeof r.now_hour === "number" ? r.now_hour : null;
     const all = Array.from({ length: 24 }, (_, h) => have[h] || { hour: h, usd: 0, by_kind: {} });
     days.hidden = false;
-    days.setAttribute("aria-label", "Траты по часам за сегодня");
+    days.setAttribute("aria-label", $t("Траты по часам за сегодня"));
     const max = Math.max(...all.map((x) => x.usd), 1e-9);
     for (const slot of all) {
       const hh = String(slot.hour).padStart(2, "0");
@@ -91,7 +92,7 @@ function renderSpendReport(d) {
     days.hidden = all.length < 2 || !(total > 0);
     // Месяц: подписи каждого пятого дня, иначе цифры налезают друг на друга.
     days.classList.toggle("dense", all.length > 14);
-    days.setAttribute("aria-label", "Траты по дням");
+    days.setAttribute("aria-label", $t("Траты по дням"));
     const max = Math.max(...all.map((x) => x.usd), 1e-9);
     for (const day of all) {
       const col = el("div");
@@ -151,15 +152,15 @@ function renderSpendReport(d) {
     $("spendTzChip").textContent = tz;
     $("spendTzChip").hidden = false;
   }
-  const tzNote = isToday && tz ? " Часовой пояс: " + tz + "." : "";
+  const tzNote = isToday && tz ? $t(" Часовой пояс: ") + tz + "." : "";
   $("spNote").textContent =
     (r.lines.length
       ? isToday && !hours.length
-        ? "Почасовая разбивка пишется после обновления — новые запросы появятся на графике по часам."
-        : "OpenRouter — сумма из ответа провайдера, остальные сервисы — оценка по ценам из настроек."
+        ? $t("Почасовая разбивка пишется после обновления — новые запросы появятся на графике по часам.")
+        : $t("OpenRouter — сумма из ответа провайдера, остальные сервисы — оценка по ценам из настроек.")
       : isToday
-        ? "За сегодня трат пока нет — столбцы появятся по часам после первых запросов."
-        : "За этот период трат нет.") + tzNote;
+        ? $t("За сегодня трат пока нет — столбцы появятся по часам после первых запросов.")
+        : $t("За этот период трат нет.")) + tzNote;
 }
 
 document.querySelectorAll("#spPeriod button").forEach(

@@ -56,13 +56,23 @@ impl Library {
     pub fn resolve(&self) -> Result<Bundles> {
         let primary = self
             .get(&self.primary)
-            .ok_or_else(|| anyhow::anyhow!("основная связка не найдена"))?
+            .ok_or_else(|| {
+                anyhow::anyhow!(crate::tr!(
+                    "основная связка не найдена",
+                    "the main engine is not found"
+                ))
+            })?
             .bundle
             .clone();
         let backup = match &self.backup {
             Some(id) => Some(
                 self.get(id)
-                    .ok_or_else(|| anyhow::anyhow!("запасная связка не найдена"))?
+                    .ok_or_else(|| {
+                        anyhow::anyhow!(crate::tr!(
+                            "запасная связка не найдена",
+                            "the fallback engine is not found"
+                        ))
+                    })?
                     .bundle
                     .clone(),
             ),
@@ -74,28 +84,40 @@ impl Library {
     /// Проверить библиотеку целиком: имена, id, назначения, применимость.
     pub fn validate(&self, base: &Config) -> Result<()> {
         if self.items.is_empty() {
-            bail!("нет ни одной связки");
+            bail!(crate::tr!("нет ни одной связки", "there are no engines"));
         }
         if self.items.len() > LIBRARY_MAX {
-            bail!("связок больше {LIBRARY_MAX}");
+            bail!(crate::tr!(
+                "связок больше {LIBRARY_MAX}",
+                "more than {LIBRARY_MAX} engines"
+            ));
         }
         let mut ids = std::collections::HashSet::new();
         for it in &self.items {
             let id = it.id.trim();
             if id.is_empty() || id.len() > 40 || !ids.insert(id) {
-                bail!("у связки пустой или повторный id");
+                bail!(crate::tr!(
+                    "у связки пустой или повторный id",
+                    "an engine has an empty or repeated id"
+                ));
             }
             let n = it.name.trim();
             if n.is_empty() {
-                bail!("у связки нет имени");
+                bail!(crate::tr!("у связки нет имени", "an engine has no name"));
             }
             if n.chars().count() > 60 {
-                bail!("имя связки длиннее 60 символов");
+                bail!(crate::tr!(
+                    "имя связки длиннее 60 символов",
+                    "an engine name is longer than 60 characters"
+                ));
             }
             it.bundle.apply(base).map_err(|e| anyhow::anyhow!("{n}: {e:#}"))?;
         }
         if self.backup.as_deref() == Some(self.primary.as_str()) {
-            bail!("основная и запасная — одна и та же связка");
+            bail!(crate::tr!(
+                "основная и запасная — одна и та же связка",
+                "the main and the fallback are the same engine"
+            ));
         }
         self.resolve()?;
         Ok(())
@@ -125,7 +147,13 @@ impl Library {
     /// Положить связки в слоты, не трогая остальные сохранённые.
     pub fn with_bundles(old: Option<&Library>, b: Bundles) -> Self {
         let Some(old) = old else {
-            return Self::from_bundles(&b, ("Основная", "Запасная"));
+            return Self::from_bundles(
+                &b,
+                (
+                    &crate::tr!("Основная", "Main"),
+                    &crate::tr!("Запасная", "Fallback"),
+                ),
+            );
         };
         let mut l = old.clone();
         let fresh_id = |l: &Library| {
@@ -140,7 +168,7 @@ impl Library {
                 let id = fresh_id(&l);
                 l.items.push(Saved {
                     id: id.clone(),
-                    name: "Основная".into(),
+                    name: crate::tr!("Основная", "Main"),
                     bundle: b.primary,
                 });
                 l.primary = id;
@@ -156,7 +184,7 @@ impl Library {
                         let id = fresh_id(&l);
                         l.items.push(Saved {
                             id: id.clone(),
-                            name: "Запасная".into(),
+                            name: crate::tr!("Запасная", "Fallback"),
                             bundle: nb,
                         });
                         l.backup = Some(id);
@@ -357,7 +385,7 @@ fn unit(name: &str, v: Option<f32>) -> Result<()> {
     if let Some(x) = v
         && !(0.0..=1.0).contains(&x)
     {
-        bail!("{name}: от 0 до 1");
+        bail!(crate::tr!("{name}: от 0 до 1", "{name}: from 0 to 1"));
     }
     Ok(())
 }
@@ -448,7 +476,10 @@ impl Bundle {
                 if let Some(l) = &s.thinking_level
                     && !["low", "medium", "high"].contains(&l.as_str())
                 {
-                    bail!("уровень размышлений: low, medium или high");
+                    bail!(crate::tr!(
+                        "уровень размышлений: low, medium или high",
+                        "thinking level: low, medium or high"
+                    ));
                 }
             }
             EngineKind::Chatgpt | EngineKind::ChatgptDot => {
@@ -468,7 +499,11 @@ impl Bundle {
 
         // STT
         let sp = stt_parse(&self.stt.provider).ok_or_else(|| {
-            anyhow::anyhow!("распознавание: нет провайдера {}", self.stt.provider)
+            anyhow::anyhow!(crate::tr!(
+                "распознавание: нет провайдера {}",
+                "recognition: no provider {}",
+                self.stt.provider
+            ))
         })?;
         if sp != bp.stt.provider {
             p.stt = crate::config::SttSection {
@@ -505,8 +540,14 @@ impl Bundle {
                     l.base_url = Some(OPENROUTER.into());
                     l.api_key_env = Some("OPENROUTER_API_KEY".into());
                 }
-                "local" => bail!("модель: локальный сервер задаётся в dotvoice.toml"),
-                o => bail!("модель: нет провайдера {o}"),
+                "local" => bail!(crate::tr!(
+                    "модель: локальный сервер задаётся в dotvoice.toml",
+                    "model: a local server is set in dotvoice.toml"
+                )),
+                o => bail!(crate::tr!(
+                    "модель: нет провайдера {o}",
+                    "model: no provider {o}"
+                )),
             }
             l.model = None;
             l.effort = None;
@@ -517,18 +558,29 @@ impl Bundle {
         p.llm.web_search = self.llm.search;
         if let Some(e) = nonempty(&self.llm.effort) {
             if !["low", "medium", "high"].contains(&e.as_str()) {
-                bail!("модель: effort low | medium | high");
+                bail!(crate::tr!(
+                    "модель: effort low | medium | high",
+                    "model: effort low | medium | high"
+                ));
             }
             p.llm.effort = Some(e);
         }
 
         // TTS
         let t = &self.tts;
-        let tp = tts_parse(&t.provider)
-            .ok_or_else(|| anyhow::anyhow!("озвучка: нет провайдера {}", t.provider))?;
+        let tp = tts_parse(&t.provider).ok_or_else(|| {
+            anyhow::anyhow!(crate::tr!(
+                "озвучка: нет провайдера {}",
+                "speech: no provider {}",
+                t.provider
+            ))
+        })?;
         if tp != bp.tts.provider {
             if tp == TtsProvider::Command {
-                bail!("озвучка: команда задаётся в dotvoice.toml");
+                bail!(crate::tr!(
+                    "озвучка: команда задаётся в dotvoice.toml",
+                    "speech: the command is set in dotvoice.toml"
+                ));
             }
             let d = crate::config::TtsSection::default();
             p.tts = crate::config::TtsSection {
@@ -554,14 +606,20 @@ impl Bundle {
         }
         if let Some(sp) = t.speed {
             if !(0.5..=2.0).contains(&sp) {
-                bail!("озвучка: скорость от 0.5 до 2");
+                bail!(crate::tr!(
+                    "озвучка: скорость от 0.5 до 2",
+                    "speech: speed from 0.5 to 2"
+                ));
             }
             s.speed = Some(sp);
         }
         s.audio_tags = t.tags;
         if !t.expressiveness.is_empty() {
             if !["low", "medium"].contains(&t.expressiveness.as_str()) {
-                bail!("озвучка: выразительность low | medium");
+                bail!(crate::tr!(
+                    "озвучка: выразительность low | medium",
+                    "speech: expressiveness low | medium"
+                ));
             }
             s.expressiveness = t.expressiveness.clone();
         }
@@ -587,7 +645,7 @@ impl Bundle {
         let Ok(c) = self.apply(base) else {
             return vec![Problem {
                 part: "bundle",
-                text: "связка не применяется".into(),
+                text: crate::tr!("связка не применяется", "the engine does not apply"),
             }];
         };
         keys_of(&c, self.engine)
@@ -648,7 +706,7 @@ impl KeyState {
     pub fn missing_text(&self) -> String {
         match &self.note {
             Some(n) => n.clone(),
-            None => format!("нет ключа {}", self.env),
+            None => crate::tr!("нет ключа {}", "no key {}", self.env),
         }
     }
 }
@@ -670,14 +728,22 @@ pub fn keys_of(c: &Config, kind: EngineKind) -> Vec<KeyState> {
                 part: "voice",
                 env: String::new(),
                 present: file_ok,
-                note: (!file_ok).then(|| "нет файла входа ChatGPT ([chatgpt] auth_file)".into()),
+                note: (!file_ok).then(|| {
+                    crate::tr!(
+                        "нет файла входа ChatGPT ([chatgpt] auth_file)",
+                        "no ChatGPT sign-in file ([chatgpt] auth_file)"
+                    )
+                }),
             });
             if kind == EngineKind::ChatgptDot && c.chatgpt.dot_id.is_none() {
                 v.push(KeyState {
                     part: "voice",
                     env: String::new(),
                     present: false,
-                    note: Some("не задан [chatgpt] dot_id".into()),
+                    note: Some(crate::tr!(
+                        "не задан [chatgpt] dot_id",
+                        "[chatgpt] dot_id is not set"
+                    )),
                 });
             }
         }
@@ -804,34 +870,42 @@ pub fn key_catalog(base: &Config) -> Value {
 /// Причина сбоя человеческими словами для страницы.
 pub fn reason_text(err: &str) -> String {
     let m = err.to_lowercase();
-    if let Some(i) = err.find("переменная окружения ") {
-        let rest = &err[i + "переменная окружения ".len()..];
-        let name: String = rest
-            .chars()
-            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-            .collect();
-        if !name.is_empty() {
-            return format!("нет ключа {name}");
+    for p in ["переменная окружения ", "environment variable "] {
+        if let Some(i) = err.find(p) {
+            let name: String = err[i + p.len()..]
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            if !name.is_empty() {
+                return crate::tr!("нет ключа {name}", "no key {name}");
+            }
         }
     }
-    if m.starts_with("нет ключа") || m.starts_with("нет файла") || m.starts_with("не задан")
-    {
+    // Уже человеческие слова (на любом из двух языков) — как есть.
+    let plain = ["нет ключа", "нет файла", "не задан", "no key", "no chatgpt"];
+    if plain.iter().any(|p| m.starts_with(p)) || m.contains("is not set") {
         return err.chars().take(120).collect();
     }
-    if m.contains("лимит трат") {
-        return "лимит трат исчерпан".into();
+    if m.contains("лимит трат") || m.contains("spending limit") {
+        return crate::tr!("лимит трат исчерпан", "the spending limit is used up");
     }
     if crate::engine::is_quota_error(&m) {
-        return "исчерпан лимит у провайдера".into();
+        return crate::tr!(
+            "исчерпан лимит у провайдера",
+            "the provider's limit ran out"
+        );
     }
     if crate::engine::is_auth_error(&m) {
-        return "ключ не принят или вход истёк".into();
+        return crate::tr!(
+            "ключ не принят или вход истёк",
+            "the key is not accepted or the sign-in expired"
+        );
     }
     if m.contains("timed out") || m.contains("timeout") || m.contains("таймаут") {
-        return "не ответила вовремя".into();
+        return crate::tr!("не ответила вовремя", "did not answer in time");
     }
     if m.contains("connect") || m.contains("dns") || m.contains("connection") {
-        return "нет связи с сервисом".into();
+        return crate::tr!("нет связи с сервисом", "cannot reach the service");
     }
     err.chars().take(120).collect()
 }
@@ -879,8 +953,20 @@ pub async fn elevenlabs_voices(base: &Config) -> Result<Vec<(String, String)>> {
 
 // ---------------- проверка связки ----------------
 
-const CHECK_PHRASE: &str = "Привет! Это проверка связи.";
-const CHECK_ASK: &str = "Это проверка связи. Ответь одной короткой живой фразой, что всё работает.";
+/// Фраза проверки и вопрос модели — на языке колонки.
+fn check_phrase() -> String {
+    crate::tr!(
+        "Привет! Это проверка связи.",
+        "Hi! This is a connection check."
+    )
+}
+
+fn check_ask() -> String {
+    crate::tr!(
+        "Это проверка связи. Ответь одной короткой живой фразой, что всё работает.",
+        "This is a connection check. Answer with one short lively sentence that everything works."
+    )
+}
 
 fn step(part: &str, ok: bool, ms: u128, detail: impl Into<String>) -> Value {
     json!({"part": part, "ok": ok, "ms": ms as u64, "detail": detail.into()})
@@ -925,16 +1011,25 @@ async fn check_pipeline(rt: &std::sync::Arc<crate::runtime::Runtime>, c: &Config
 
     // 1. Озвучка фразы (48 kHz).
     let t = Instant::now();
-    let pcm = synth(&http, &tts, &lang, CHECK_PHRASE).await;
+    let pcm = synth(&http, &tts, &lang, &check_phrase()).await;
     let tts_ok = pcm.as_ref().is_ok_and(|v| !v.is_empty());
     steps.push(match &pcm {
         Ok(v) if !v.is_empty() => step(
             "tts",
             true,
             t.elapsed().as_millis(),
-            format!("{:.1} с звука", v.len() as f32 / 48_000.0),
+            crate::tr!(
+                "{:.1} с звука",
+                "{:.1} s of sound",
+                v.len() as f32 / 48_000.0
+            ),
         ),
-        Ok(_) => step("tts", false, t.elapsed().as_millis(), "пустой звук"),
+        Ok(_) => step(
+            "tts",
+            false,
+            t.elapsed().as_millis(),
+            crate::tr!("пустой звук", "empty sound"),
+        ),
         Err(e) => step(
             "tts",
             false,
@@ -956,7 +1051,7 @@ async fn check_pipeline(rt: &std::sync::Arc<crate::runtime::Runtime>, c: &Config
             true,
             t.elapsed().as_millis(),
             if h.is_empty() {
-                "(тишина)".into()
+                crate::tr!("(тишина)", "(silence)")
             } else {
                 format!("«{h}»")
             },
@@ -1003,10 +1098,15 @@ async fn check_pipeline(rt: &std::sync::Arc<crate::runtime::Runtime>, c: &Config
                     "say",
                     true,
                     t.elapsed().as_millis(),
-                    "ответ готов к прослушиванию",
+                    crate::tr!("ответ готов к прослушиванию", "the answer is ready to play"),
                 ));
             }
-            Ok(_) => steps.push(step("say", false, t.elapsed().as_millis(), "пустой звук")),
+            Ok(_) => steps.push(step(
+                "say",
+                false,
+                t.elapsed().as_millis(),
+                crate::tr!("пустой звук", "empty sound"),
+            )),
             Err(e) => steps.push(step(
                 "say",
                 false,
@@ -1021,7 +1121,7 @@ async fn check_pipeline(rt: &std::sync::Arc<crate::runtime::Runtime>, c: &Config
     budget.charge_use(crate::budget::Use::Tts {
         service: crate::budget::svc(&c.pipeline.tts.provider),
         model: c.pipeline.tts.model.clone(),
-        chars: CHECK_PHRASE.chars().count() as u64 * 2,
+        chars: check_phrase().chars().count() as u64 * 2,
     });
     budget.charge_use(crate::budget::Use::Stt {
         service: crate::budget::svc(&c.pipeline.stt.provider),
@@ -1067,7 +1167,7 @@ async fn ask(http: &reqwest::Client, l: &crate::config::LlmSection) -> Result<St
             "model": l.model(),
             "max_tokens": 400,
             "system": l.system_prompt,
-            "messages": [{"role": "user", "content": CHECK_ASK}],
+            "messages": [{"role": "user", "content": check_ask()}],
             "stream": true,
             "output_config": {"effort": "low"},
         })
@@ -1076,7 +1176,7 @@ async fn ask(http: &reqwest::Client, l: &crate::config::LlmSection) -> Result<St
             "model": l.model(),
             "messages": [
                 {"role": "system", "content": l.system_prompt},
-                {"role": "user", "content": CHECK_ASK},
+                {"role": "user", "content": check_ask()},
             ],
             "stream": true,
         })
@@ -1098,7 +1198,10 @@ async fn ask(http: &reqwest::Client, l: &crate::config::LlmSection) -> Result<St
     }
     task.await.map_err(|e| anyhow::anyhow!("{e}"))??;
     if text.trim().is_empty() {
-        bail!("модель ответила пустым текстом");
+        bail!(crate::tr!(
+            "модель ответила пустым текстом",
+            "the model answered with empty text"
+        ));
     }
     Ok(text)
 }
@@ -1138,17 +1241,17 @@ async fn check_voice(
     tokio::pin!(deadline);
     let res: std::result::Result<(), String> = loop {
         tokio::select! {
-            _ = &mut deadline => break Err("не ответила вовремя".into()),
+            _ = &mut deadline => break Err(crate::tr!("не ответила вовремя", "did not answer in time")),
             m = ch.evt_rx.recv() => match m {
                 Some(ServerMsg::Ready { .. }) => break Ok(()),
                 Some(ServerMsg::Error { message }) => break Err(reason_text(&message)),
                 Some(_) => {}
-                None => break Err("сессия закрылась".into()),
+                None => break Err(crate::tr!("сессия закрылась", "the session closed")),
             },
             r = async { run.as_mut().unwrap().await }, if run.is_some() => {
                 run = None;
                 break match r {
-                    Ok(Ok(())) => Err("сессия закрылась без готовности".into()),
+                    Ok(Ok(())) => Err(crate::tr!("сессия закрылась без готовности", "the session closed before it was ready")),
                     Ok(Err(e)) => Err(reason_text(&format!("{e:#}"))),
                     Err(e) => Err(e.to_string()),
                 };
@@ -1257,14 +1360,20 @@ async fn check_voice(
             .await
             .is_err()
     {
-        tracing::warn!("проверка связки: движок не закрылся за 3 с");
+        tracing::warn!(
+            "{}",
+            crate::tr!(
+                "проверка связки: движок не закрылся за 3 с",
+                "engine check: the engine did not close in 3 s"
+            )
+        );
     }
 
     let mut steps = vec![step(
         "voice",
         true,
         connect_ms,
-        "подключилась, готова говорить",
+        crate::tr!("подключилась, готова говорить", "connected, ready to talk"),
     )];
     let mut audio = None;
     if let Some(fa) = first_audio_ms {
@@ -1272,7 +1381,7 @@ async fn check_voice(
             "first_audio",
             true,
             fa,
-            format!("Первый звук через {fa} мс"),
+            crate::tr!("Первый звук через {fa} мс", "First sound after {fa} ms"),
         ));
     }
     if !spk48.is_empty() {
@@ -1287,14 +1396,14 @@ async fn check_voice(
             "say",
             true,
             ask_started.elapsed().as_millis(),
-            format!("{secs:.1} с звука"),
+            crate::tr!("{secs:.1} с звука", "{secs:.1} s of sound"),
         ));
     } else {
         steps.push(step(
             "say",
             false,
             ask_started.elapsed().as_millis(),
-            "ответ голосом не пришёл",
+            crate::tr!("ответ голосом не пришёл", "no spoken answer came"),
         ));
     }
     let ok = steps.iter().all(|s| s["ok"].as_bool() == Some(true));
@@ -1456,5 +1565,14 @@ mod tests {
             "ключ не принят или вход истёк"
         );
         assert_eq!(reason_text("operation timed out"), "не ответила вовремя");
+        // Английский текст ошибки (колонка на английском) разбирается так же.
+        assert_eq!(
+            reason_text("environment variable ANTHROPIC_API_KEY is not set"),
+            "нет ключа ANTHROPIC_API_KEY"
+        );
+        assert_eq!(
+            reason_text("main: spending limit reached"),
+            reason_text("основная: лимит трат исчерпан")
+        );
     }
 }

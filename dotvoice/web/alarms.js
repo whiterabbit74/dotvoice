@@ -3,12 +3,21 @@
 // мелодией и переключателем. Использует $, el, api, act, toast, fmtTime,
 // alarmDay из app.js. Текст с сервера — только textContent.
 const AL = { data: null, editing: 0, days: 0 };
-const AL_DAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+const AL_DAYS = [$t("Пн"), $t("Вт"), $t("Ср"), $t("Чт"), $t("Пт"), $t("Сб"), $t("Вс")];
 
+// Дни повтора на языке страницы (как describe_days на сервере).
+const daysText = (d) => {
+  d &= 127;
+  if (d === 0) return $t("один раз");
+  if (d === 127) return $t("каждый день");
+  if (d === 31) return $t("по будням");
+  if (d === 96) return $t("по выходным");
+  return AL_DAYS.filter((_, i) => d & (1 << i)).join(", ");
+};
 const hm = (a) => String(a.hour).padStart(2, "0") + ":" + String(a.minute).padStart(2, "0");
 const toneTitle = (id) => {
   const t = ((AL.data && AL.data.tones) || []).find((x) => x.id === (id || "classic"));
-  return t ? t.title : "Классика";
+  return $t(t ? t.title : "Классика");
 };
 
 async function loadAlarms() {
@@ -23,12 +32,12 @@ async function loadAlarms() {
 
 function renderAlarms() {
   const d = AL.data || { alarms: [], tones: [] };
-  $("alTz").textContent = d.tz ? "время колонки: " + d.tz : "";
+  $("alTz").textContent = d.tz ? $t("время колонки: ") + d.tz : "";
   const sel = $("alTone");
   if (sel.options.length !== d.tones.length) {
     sel.replaceChildren(
       ...d.tones.map((t) => {
-        const o = el("option", t.title);
+        const o = el("option", $t(t.title));
         o.value = t.id;
         return o;
       })
@@ -43,12 +52,12 @@ function renderAlarms() {
           const li = el("li", undefined, "al-row" + (a.enabled ? "" : " off"));
           const main = el("button", undefined, "al-main");
           main.type = "button";
-          main.setAttribute("aria-label", "Изменить будильник " + hm(a) + (a.label ? " " + a.label : ""));
+          main.setAttribute("aria-label", $t("Изменить будильник ") + hm(a) + (a.label ? " " + a.label : ""));
           main.append(el("span", hm(a), "al-hm"));
           const info = el("span", undefined, "al-info");
-          info.append(el("span", a.label || "Будильник", "al-name"));
-          const sub = [a.days_text, toneTitle(a.tone)];
-          if (a.enabled) sub.push("звонит " + alarmDay(a.due));
+          info.append(el("span", a.label || $t("Будильник"), "al-name"));
+          const sub = [daysText(a.days), toneTitle(a.tone)];
+          if (a.enabled) sub.push($t("звонит ") + alarmDay(a.due));
           info.append(el("span", sub.join(" · "), "sub"));
           main.append(info);
           main.onclick = () => openAlarmForm(a);
@@ -56,13 +65,13 @@ function renderAlarms() {
           const cb = el("input");
           cb.type = "checkbox";
           cb.checked = a.enabled;
-          cb.setAttribute("aria-label", (a.enabled ? "Выключить" : "Включить") + " будильник " + hm(a));
-          cb.onchange = () => saveAlarm(a.id, { enabled: cb.checked }, cb.checked ? "Включён" : "Выключен");
+          cb.setAttribute("aria-label", (a.enabled ? $t("Выключить") : $t("Включить")) + $t(" будильник ") + hm(a));
+          cb.onchange = () => saveAlarm(a.id, { enabled: cb.checked }, cb.checked ? $t("Включён") : $t("Выключен"));
           sw.append(cb, el("span"));
           li.append(main, sw);
           return li;
         })
-      : [el("li", "Будильников нет. Добавьте первый кнопкой выше.", "sub")])
+      : [el("li", $t("Будильников нет. Добавьте первый кнопкой выше."), "sub")])
   );
 }
 
@@ -99,8 +108,8 @@ function renderDays() {
 
 function openAlarmForm(a) {
   AL.editing = a ? a.id : 0;
-  $("alEditTitle").textContent = a ? "Изменить будильник" : "Новый будильник";
-  $("alSave").textContent = a ? "Сохранить" : "Добавить";
+  $("alEditTitle").textContent = a ? $t("Изменить будильник") : $t("Новый будильник");
+  $("alSave").textContent = a ? $t("Сохранить") : $t("Добавить");
   $("alDelete").hidden = !a;
   $("alTime").value = a ? hm(a) : "07:30";
   $("alLabel").value = a ? a.label : "";
@@ -130,20 +139,20 @@ $("alPresets").onclick = (ev) => {
 $("alForm").onsubmit = async (ev) => {
   ev.preventDefault();
   const time = $("alTime").value.trim();
-  if (!/^\d{1,2}:\d{2}$/.test(time)) return toast("Время в виде ЧЧ:ММ");
+  if (!/^\d{1,2}:\d{2}$/.test(time)) return toast($t("Время в виде ЧЧ:ММ"));
   const body = { time, days: AL.days, label: $("alLabel").value.trim(), tone: $("alTone").value };
   const id = AL.editing;
   // Сохранили выключенный — значит хотят, чтобы звонил.
   if (id) body.enabled = true;
-  await saveAlarm(id, body, id ? "Сохранено" : "Будильник на " + time + " добавлен");
+  await saveAlarm(id, body, id ? $t("Сохранено") : $t("Будильник на ") + time + $t(" добавлен"));
   closeAlarmForm();
 };
 $("alDelete").onclick = async () => {
   const a = (AL.data.alarms || []).find((x) => x.id === AL.editing);
-  if (!a || !confirm("Удалить будильник " + hm(a) + (a.label ? " «" + a.label + "»" : "") + "?")) return;
+  if (!a || !confirm($t("Удалить будильник ") + hm(a) + (a.label ? " " + quo(a.label) : "") + "?")) return;
   try {
     await api("DELETE", "api/alarms/" + a.id);
-    toast("Удалён");
+    toast($t("Удалён"));
   } catch (e) {
     toast(e.message);
   }
@@ -152,4 +161,4 @@ $("alDelete").onclick = async () => {
   refresh();
 };
 $("alPreview").onclick = () =>
-  act(() => api("POST", "api/alarms/preview", { tone: $("alTone").value }), "Играет на колонке несколько секунд");
+  act(() => api("POST", "api/alarms/preview", { tone: $("alTone").value }), $t("Играет на колонке несколько секунд"));

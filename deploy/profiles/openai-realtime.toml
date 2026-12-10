@@ -1,4 +1,4 @@
-# OpenAI Realtime по ключу. Ключ: OPENAI_API_KEY в окружении.
+# OpenAI Realtime with a key: OPENAI_API_KEY in the environment.
 engine = "openai_realtime"
 [openai_realtime]
 voice = "marin"

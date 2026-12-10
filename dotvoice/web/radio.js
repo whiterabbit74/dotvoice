@@ -51,7 +51,7 @@ function renderTagPicker(box, input, tags) {
     });
   };
   for (const t of tags) {
-    const b = el("button", t);
+    const b = el("button", $t(t));
     b.type = "button";
     b.dataset.t = t;
     b.onclick = () => {
@@ -103,7 +103,7 @@ async function saveRadio(list, ok) {
 
 function playUrl(name, url) {
   api("POST", "api/radio/play", { name, url })
-    .then((r) => toast(r.said || "Включаю"))
+    .then((r) => toast(r.said || $t("Включаю")))
     .catch((e) => toast(e.message));
 }
 
@@ -113,7 +113,7 @@ function stationTile(s, i) {
   const play = el("button", undefined, "st-play");
   play.type = "button";
   play.dataset.name = s.name;
-  play.title = "Включить «" + s.name + "»" + (s.aliases.length ? ". Голосом: " + s.aliases.join(", ") : "");
+  play.title = $t("Включить «") + s.name + QR + (s.aliases.length ? $t(". Голосом: ") + s.aliases.join(", ") : "");
   if (s.logo) {
     const img = document.createElement("img");
     img.className = "st-logo";
@@ -127,13 +127,13 @@ function stationTile(s, i) {
     play.innerHTML = '<span class="st-logo st-nologo"><svg class="i"><use href="#i-play"/></svg></span>';
   }
   const tx = el("span", undefined, "st-tx");
-  const syn = el("small", s.fixed ? "из dotvoice.toml" : s.aliases.length ? s.aliases.join(", ") : "без синонимов");
+  const syn = el("small", s.fixed ? $t("из dotvoice.toml") : s.aliases.length ? s.aliases.join(", ") : $t("без синонимов"));
   syn.title = syn.textContent;
   tx.append(el("b", s.name), syn);
   if (s.tags && s.tags.length) {
     const tg = el("span", undefined, "st-tags");
     for (const t of s.tags) {
-      tg.append(el("span", t, t === R.tag ? "st-tag on" : "st-tag"));
+      tg.append(el("span", $t(t), t === R.tag ? "st-tag on" : "st-tag"));
     }
     tx.append(tg);
   }
@@ -144,16 +144,16 @@ function stationTile(s, i) {
   const star = el("button", undefined, "st-fav");
   star.type = "button";
   star.setAttribute("aria-pressed", s.fav ? "true" : "false");
-  star.setAttribute("aria-label", (s.fav ? "Убрать из избранного: " : "В избранное: ") + s.name);
-  star.title = s.fav ? "Убрать из избранного" : "В избранное";
+  star.setAttribute("aria-label", (s.fav ? $t("Убрать из избранного: ") : $t("В избранное: ")) + s.name);
+  star.title = s.fav ? $t("Убрать из избранного") : $t("В избранное");
   star.innerHTML = '<svg class="i"><use href="#i-star"/></svg>';
   star.onclick = () => toggleFav(s);
   li.append(star);
   if (!s.fixed) {
     const ed = el("button", undefined, "st-ed");
     ed.type = "button";
-    ed.setAttribute("aria-label", "Изменить «" + s.name + "»");
-    ed.title = "Изменить";
+    ed.setAttribute("aria-label", $t("Изменить «") + s.name + QR);
+    ed.title = $t("Изменить");
     ed.innerHTML = '<svg class="i"><use href="#i-edit"/></svg>';
     ed.onclick = () => {
       R.editing = i;
@@ -172,7 +172,7 @@ async function toggleFav(s) {
     R.data.favorites = r.favorites || [];
     R.data.stations.forEach((x) => (x.fav = favs.has(x.name)));
     renderRadio();
-    toast(on ? "В избранном: " + s.name : "Убрано из избранного");
+    toast(on ? $t("В избранном: ") + s.name : $t("Убрано из избранного"));
   } catch (e) {
     toast(e.message);
   }
@@ -198,19 +198,19 @@ function editRow(s, i) {
     f.append(w);
     return inp;
   };
-  const name = field("Имя", s.name);
-  const url = field("Ссылка на поток", s.url);
-  const al = field("Синонимы для голоса, через запятую", s.aliases.join(", "), "рекорд, record");
-  const tg = field("Теги, через запятую", (s.tags || []).join(", "), "чилл, калифорния");
+  const name = field($t("Имя"), s.name);
+  const url = field($t("Ссылка на поток"), s.url);
+  const al = field($t("Синонимы для голоса, через запятую"), s.aliases.join(", "), $t("рекорд, record"));
+  const tg = field($t("Теги, через запятую"), (s.tags || []).join(", "), $t("чилл, калифорния"));
   const pick = el("div", undefined, "tag-pick");
   tg.parentElement.append(pick);
   renderTagPicker(pick, tg, allTagCounts((R.data && R.data.stations) || []).map(([t]) => t));
   const row = el("div", undefined, "actions");
-  const save = el("button", "Сохранить");
+  const save = el("button", $t("Сохранить"));
   save.type = "submit";
-  const del = el("button", "Удалить", "secondary danger");
+  const del = el("button", $t("Удалить"), "secondary danger");
   del.type = "button";
-  const cancel = el("button", "Отмена", "secondary");
+  const cancel = el("button", $t("Отмена"), "secondary");
   cancel.type = "button";
   row.append(save, del, cancel);
   f.append(row);
@@ -223,13 +223,13 @@ function editRow(s, i) {
       aliases: splitAliases(al.value),
       tags: splitTags(tg.value),
     };
-    saveRadio(list, "Сохранено");
+    saveRadio(list, $t("Сохранено"));
   };
   del.onclick = () => {
-    if (!confirm("Удалить «" + s.name + "»?")) return;
+    if (!confirm($t("Удалить «") + s.name + QR + "?")) return;
     const list = own();
     list.splice(i, 1);
-    saveRadio(list, "Удалено");
+    saveRadio(list, $t("Удалено"));
   };
   cancel.onclick = () => {
     R.editing = -1;
@@ -267,15 +267,15 @@ function renderRadio() {
       };
       return b;
     };
-    tagBar.append(mkChip("Все", d.stations.length, ""));
+    tagBar.append(mkChip($t("Все"), d.stations.length, ""));
     const favN = d.stations.filter((x) => x.fav).length;
     if (favN) {
-      const fb = mkChip("★ Избранное", favN, FAV);
+      const fb = mkChip($t("★ Избранное"), favN, FAV);
       fb.classList.add("chip-fav");
       tagBar.append(fb);
     }
     for (const [t, c] of tagCounts) {
-      tagBar.append(mkChip(t, c, t));
+      tagBar.append(mkChip($t(t), c, t));
     }
   }
   renderTagPicker($("rTagsPick"), $("rTagsIn"), tagCounts.map(([t]) => t));
@@ -306,12 +306,12 @@ function renderRadio() {
   $("rFoundClear").hidden = !q && $("rCatRes").hidden;
   $("rNone").hidden = (!q && !R.tag) || shown.length > 0;
   $("rNone").textContent = R.tag === FAV
-    ? "Среди избранных таких нет."
+    ? $t("Среди избранных таких нет.")
     : R.tag
-    ? "Нет таких станций с тегом «" + R.tag + "»." + (d.catalog && q ? " Нажмите «В каталоге», чтобы поискать в radio-browser.info." : "")
+    ? $t("Нет таких станций с тегом «") + $t(R.tag) + QR + "." + (d.catalog && q ? $t(" Нажмите «В каталоге», чтобы поискать в radio-browser.info.") : "")
     : d.catalog
-      ? "Нет в списке. Нажмите «В каталоге», чтобы поискать в radio-browser.info."
-      : "Нет таких станций в списке.";
+      ? $t("Нет в списке. Нажмите «В каталоге», чтобы поискать в radio-browser.info.")
+      : $t("Нет таких станций в списке.");
   $("rEmpty").hidden = d.stations.length > 0;
 }
 
@@ -319,22 +319,22 @@ function foundRow(f) {
   const li = el("li");
   const text = el("div");
   text.append(el("div", f.name));
-  const bits = [f.codec + (f.bitrate ? " " + f.bitrate + " кбит/с" : ""), f.country, f.tags]
+  const bits = [f.codec + (f.bitrate ? " " + f.bitrate + $t(" кбит/с") : ""), f.country, f.tags]
     .filter(Boolean)
     .join(" · ");
   text.append(el("div", bits, "sub"));
   const btns = el("div", undefined, "inline");
   const play = el("button", "▶", "secondary");
-  play.setAttribute("aria-label", "послушать " + f.name);
+  play.setAttribute("aria-label", $t("послушать ") + f.name);
   play.onclick = () => playUrl(f.name, f.url);
   const have = own().some((s) => s.url === f.url);
-  const add = el("button", have ? "В списке" : "Добавить");
+  const add = el("button", have ? $t("В списке") : $t("Добавить"));
   add.disabled = have;
   add.onclick = async () => {
     const list = own();
     list.push({ name: f.name, url: f.url, aliases: [], tags: catalogTags(f.tags) });
-    if (await saveRadio(list, "Добавлено: " + f.name)) {
-      add.textContent = "В списке";
+    if (await saveRadio(list, $t("Добавлено: ") + f.name)) {
+      add.textContent = $t("В списке");
       add.disabled = true;
     }
   };
@@ -390,15 +390,15 @@ $("rSearch").onsubmit = async (ev) => {
   if (!q || (R.data && !R.data.catalog)) return;
   $("rCatRes").hidden = false;
   $("rFoundClear").hidden = false;
-  $("rFound").replaceChildren(el("li", "Ищу…", "sub"));
+  $("rFound").replaceChildren(el("li", $t("Ищу…"), "sub"));
   try {
     const r = await api("GET", "api/radio/search?q=" + encodeURIComponent(q));
     const res = r.results || [];
     $("rFound").replaceChildren(
-      ...(res.length ? res.map(foundRow) : [el("li", "Ничего не нашлось. Попробуйте другое название или жанр.", "sub")])
+      ...(res.length ? res.map(foundRow) : [el("li", $t("Ничего не нашлось. Попробуйте другое название или жанр."), "sub")])
     );
   } catch (e) {
-    $("rFound").replaceChildren(el("li", "Каталог не ответил: " + e.message, "sub"));
+    $("rFound").replaceChildren(el("li", $t("Каталог не ответил: ") + e.message, "sub"));
   }
 };
 
@@ -411,7 +411,7 @@ $("rAdd").onsubmit = async (ev) => {
     aliases: splitAliases($("rAl").value),
     tags: splitTags($("rTagsIn").value),
   });
-  if (await saveRadio(list, "Добавлено")) {
+  if (await saveRadio(list, $t("Добавлено"))) {
     ev.target.reset();
     $("rTagsIn").dispatchEvent(new Event("input"));
     setAddOpen(false, true);
@@ -419,13 +419,13 @@ $("rAdd").onsubmit = async (ev) => {
 };
 
 $("rReset").onclick = () =>
-  confirm("Вернуть встроенный список станций? Ваши правки в списке сотрутся.") &&
+  confirm($t("Вернуть встроенный список станций? Ваши правки в списке сотрутся.")) &&
   api("DELETE", "api/radio")
     .then((d) => {
       R.data = d;
       R.editing = -1;
       R.tag = "";
       renderRadio();
-      toast("Список по умолчанию");
+      toast($t("Список по умолчанию"));
     })
     .catch((e) => toast(e.message));

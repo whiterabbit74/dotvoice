@@ -228,14 +228,20 @@ impl McpManager {
                         server = %srv.name,
                         mode = %rt.mode_resolved,
                         tools = tools.len(),
-                        "mcp: сервер готов"
+                        "{}",
+                        crate::tr!("mcp: сервер готов", "mcp: server ready")
                     );
                     statuses.push(rt);
                     all_tools.extend(tools);
                 }
                 Err(e) => {
                     let msg = format!("{e:#}");
-                    tracing::warn!(server = %srv.name, err = %msg, "mcp: не удалось подключиться");
+                    tracing::warn!(
+                        server = %srv.name,
+                        err = %msg,
+                        "{}",
+                        crate::tr!("mcp: не удалось подключиться", "mcp: could not connect")
+                    );
                     // Сервер уже работал: временный сбой сети не должен стирать
                     // его инструменты до следующего удачного обновления.
                     let (prev_rt, prev_tools) = {
@@ -255,7 +261,15 @@ impl McpManager {
                     };
                     match prev_rt {
                         Some(mut rt) if !prev_tools.is_empty() => {
-                            tracing::info!(server = %srv.name, tools = prev_tools.len(), "mcp: оставляю прежние инструменты");
+                            tracing::info!(
+                                server = %srv.name,
+                                tools = prev_tools.len(),
+                                "{}",
+                                crate::tr!(
+                                    "mcp: оставляю прежние инструменты",
+                                    "mcp: keeping the previous tools"
+                                )
+                            );
                             rt.error = Some(truncate_chars(&msg, 180));
                             statuses.push(rt);
                             all_tools.extend(prev_tools);
@@ -276,7 +290,14 @@ impl McpManager {
         let mut deduped = Vec::with_capacity(all_tools.len());
         for t in all_tools {
             if by_name.contains_key(&t.def.name) {
-                tracing::warn!(tool = %t.def.name, "mcp: дубликат имени инструмента, пропущен");
+                tracing::warn!(
+                    tool = %t.def.name,
+                    "{}",
+                    crate::tr!(
+                        "mcp: дубликат имени инструмента, пропущен",
+                        "mcp: duplicate tool name, skipped"
+                    )
+                );
                 continue;
             }
             by_name.insert(t.def.name.clone(), deduped.len());
@@ -343,7 +364,10 @@ impl McpManager {
         };
         match secret_opt(env_name) {
             Some(tok) => Ok(Some(tok)),
-            None => bail!("нет переменной окружения {env_name}"),
+            None => bail!(crate::tr!(
+                "нет переменной окружения {env_name}",
+                "no environment variable {env_name}"
+            )),
         }
     }
 
@@ -372,8 +396,18 @@ impl McpManager {
                 v
             }
             Err(first_err) => {
-                tracing::debug!(server = %srv.name, err = %first_err, "mcp: stateless tools/list не прошёл, пробую initialize");
-                let sid = self.initialize_session(srv, token.as_deref()).await
+                tracing::debug!(
+                    server = %srv.name,
+                    err = %first_err,
+                    "{}",
+                    crate::tr!(
+                        "mcp: stateless tools/list не прошёл, пробую initialize",
+                        "mcp: stateless tools/list failed, trying initialize"
+                    )
+                );
+                let sid = self
+                    .initialize_session(srv, token.as_deref())
+                    .await
                     .with_context(|| format!("stateless: {first_err:#}; initialize"))?;
                 rt.use_session = true;
                 rt.session_id = sid;
@@ -538,7 +572,12 @@ impl McpManager {
                         params,
                     )
                     .await
-                    .with_context(|| format!("после переподключения ({e:#})"))?;
+                    .with_context(|| {
+                        crate::tr!(
+                            "после переподключения ({e:#})",
+                            "after reconnecting ({e:#})"
+                        )
+                    })?;
                 let mut st = self.state.lock().unwrap();
                 if let Some(r) = st.servers.get_mut(server_idx) {
                     r.session_id = sid2.or(new_sid);
@@ -632,10 +671,12 @@ impl McpManager {
                 .unwrap_or_else(|| err.as_str().unwrap_or("JSON-RPC error"));
             bail!("RPC: {msg}");
         }
-        let result = envelope
-            .get("result")
-            .cloned()
-            .ok_or_else(|| anyhow!("в ответе MCP нет поля result"))?;
+        let result = envelope.get("result").cloned().ok_or_else(|| {
+            anyhow!(crate::tr!(
+                "в ответе MCP нет поля result",
+                "the MCP response has no result field"
+            ))
+        })?;
         Ok((result, new_sid))
     }
 }
@@ -649,9 +690,13 @@ async fn read_capped(resp: reqwest::Response, max: usize) -> Result<String> {
     let mut s = resp.bytes_stream();
     let mut v = Vec::new();
     while let Some(c) = s.next().await {
-        let c = c.context("чтение ответа")?;
+        let c = c.context(crate::tr!("чтение ответа", "reading the response"))?;
         if v.len() + c.len() > max {
-            bail!("ответ больше {} КБ", max >> 10);
+            bail!(crate::tr!(
+                "ответ больше {} КБ",
+                "the response is larger than {} KB",
+                max >> 10
+            ));
         }
         v.extend_from_slice(&c);
     }
@@ -660,8 +705,10 @@ async fn read_capped(resp: reqwest::Response, max: usize) -> Result<String> {
 
 /// Разобрать JSON-RPC ответ из JSON или SSE (`text/event-stream`).
 fn parse_rpc_envelope(raw: &str, is_sse: bool, expected_id: u64) -> Result<Value> {
-    if !is_sse && !raw.trim_start().starts_with("event:") && !raw.trim_start().starts_with("data:") {
-        return serde_json::from_str(raw).context("ответ не JSON");
+    if !is_sse && !raw.trim_start().starts_with("event:") && !raw.trim_start().starts_with("data:")
+    {
+        return serde_json::from_str(raw)
+            .context(crate::tr!("ответ не JSON", "the response is not JSON"));
     }
     let mut last: Option<Value> = None;
     for line in raw.lines() {
@@ -682,7 +729,12 @@ fn parse_rpc_envelope(raw: &str, is_sse: bool, expected_id: u64) -> Result<Value
             last = Some(v);
         }
     }
-    last.ok_or_else(|| anyhow!("в SSE-ответе нет JSON-RPC кадра"))
+    last.ok_or_else(|| {
+        anyhow!(crate::tr!(
+            "в SSE-ответе нет JSON-RPC кадра",
+            "the SSE response has no JSON-RPC frame"
+        ))
+    })
 }
 
 // ---------------------------------------------------------------- MegaMCP

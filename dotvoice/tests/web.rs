@@ -62,6 +62,7 @@ async fn page_served_without_token() {
     assert!(body.contains("Колонка") && body.contains("app.js"));
     for (p, ct) in [
         ("/theme.js", "javascript"),
+        ("/i18n.js", "javascript"),
         ("/app.js", "javascript"),
         ("/voice.js", "javascript"),
         ("/radio.js", "javascript"),

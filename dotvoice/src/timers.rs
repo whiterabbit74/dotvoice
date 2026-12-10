@@ -154,7 +154,11 @@ impl Timers {
         if store.items.len() != before {
             tracing::info!(
                 dropped = before - store.items.len(),
-                "таймеры: просроченные убраны"
+                "{}",
+                crate::tr!(
+                    "таймеры: просроченные убраны",
+                    "timers: expired ones removed"
+                )
             );
         }
         let t = Self {
@@ -527,7 +531,12 @@ impl Timers {
                 _ = self.changed.notified() => continue,
             }
             for t in self.take_due(now()) {
-                tracing::info!(id = t.id, kind = t.kind.as_str(), "таймер сработал");
+                tracing::info!(
+                    id = t.id,
+                    kind = t.kind.as_str(),
+                    "{}",
+                    crate::tr!("таймер сработал", "timer fired")
+                );
                 let _ = events.send(DeviceEvent::Ring {
                     device_id: t.device_id.clone(),
                     kind: t.kind.as_str().into(),

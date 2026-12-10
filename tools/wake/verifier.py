@@ -60,7 +60,9 @@ val={'радио vesti/kroq':[stream(rd(S+f'/neg/{k}.wav')) for k in VAL_RADIO],
      'голос ассистента (другие голоса)':tts_streams(sorted(glob.glob(S+'/tts2/*.pcm'))+sorted(glob.glob(S+'/tts2/m*.wav'))),
      'рэп/трэп/русрадио (5 мин каждая)':list(music.values())}
 models={'стандарт+их проверка':lambda X: stock(X)[2],'стандарт без проверки':lambda X: stock(X)[0],'стандарт+наша проверка':comb,'текущая на колонке (dot2)':lambda X: np.array([_cur.run(None,{'x.1':x[None]})[0][0,0] for x in X])}
-import onnxruntime as _o; _cur=_o.InferenceSession(os.path.dirname(os.path.abspath(__file__))+'/hey_jarvis_dot2.onnx')
+_cur_path=os.path.dirname(os.path.abspath(__file__))+'/hey_jarvis_dot2.onnx'  # an earlier own model, if any
+if os.path.exists(_cur_path): import onnxruntime as _o; _cur=_o.InferenceSession(_cur_path)
+else: models.pop('текущая на колонке (dot2)')
 hours={k:sum(len(T) for _,T in v)*0.08/3600 for k,v in val.items()}; hours['твоя речь']=talk.sum()*0.08/3600
 print('часы проверки:',{k:round(h*60,1) for k,h in hours.items()},'мин')
 for name,f in models.items():

@@ -8,35 +8,35 @@ const S = { data: null, busy: false };
 
 // Подписи и вид контрола. unit — для ползунков; step — шаг.
 const META = {
-  "assistant.follow_up_s": { t: "Окно после ответа", s: "Сколько секунд слушать продолжение без слова активации, считая от конца ответа. 0 — одна реплика.", unit: "с", step: 1, range: true, fmt: (v) => (v ? v + " с" : "выкл") },
-  "assistant.follow_up_question_s": { t: "Окно после вопроса", s: "Ответ кончился вопросом («рассказать подробнее?») — ждать дольше, пока вы думаете.", unit: "с", step: 1, range: true },
-  "pipeline.silence_ms": { t: "Конец фразы после тишины", s: "Меньше — отвечает быстрее, но может обрезать фразу на паузе.", unit: "мс", step: 50, range: true },
+  "assistant.follow_up_s": { t: $t("Окно после ответа"), s: $t("Сколько секунд слушать продолжение без слова активации, считая от конца ответа. 0 — одна реплика."), unit: $t("с"), step: 1, range: true, fmt: (v) => (v ? v + $t(" с") : $t("выкл")) },
+  "assistant.follow_up_question_s": { t: $t("Окно после вопроса"), s: $t("Ответ кончился вопросом («рассказать подробнее?») — ждать дольше, пока вы думаете."), unit: $t("с"), step: 1, range: true },
+  "pipeline.silence_ms": { t: $t("Конец фразы после тишины"), s: $t("Меньше — отвечает быстрее, но может обрезать фразу на паузе."), unit: $t("мс"), step: 50, range: true },
   "pipeline.vad_rms": {
-    t: "Чувствительность к речи",
-    s: "Левее — слышит тихую речь, но чаще срабатывает на шум. Правее — нужно говорить громче.",
+    t: $t("Чувствительность к речи"),
+    s: $t("Левее — слышит тихую речь, но чаще срабатывает на шум. Правее — нужно говорить громче."),
     step: 0.001,
     range: true,
-    fmt: (v) => (v < 0.012 ? "очень чуткая" : v < 0.03 ? "обычная" : v < 0.08 ? "строже" : "только громко"),
+    fmt: (v) => (v < 0.012 ? $t("очень чуткая") : v < 0.03 ? $t("обычная") : v < 0.08 ? $t("строже") : $t("только громко")),
   },
-  "pipeline.max_utterance_s": { t: "Самая длинная фраза", s: "Дольше — фраза обрезается и уходит в распознавание.", unit: "с", step: 1, range: true },
-  "pipeline.barge_in": { t: "Можно перебивать", s: "Заговорили поверх ответа — колонка приглушает себя, проверяет, что это не её эхо, и обрывает ответ. Выключено — ответ доигрывает, а фраза не теряется: ответ на неё сразу после." },
-  "assistant.local_commands": { t: "Быстрые команды без модели", s: "Таймер, громкость, радио, музыка, стоп — сразу, без запроса к модели." },
-  "pipeline.stt.prompt": { t: "Подсказка распознавателю", s: "Какие слова ждать: имена, исполнители. Пусто — выключена (по умолчанию). Каждое слово подсказки оплачивается при каждой фразе.", prompt: true },
-  "pipeline.llm.asr_note": { t: "Сказать модели, что текст из распознавания", s: "Модель поправит очевидные ошибки распознавания по смыслу." },
-  "pipeline.llm.system_prompt": { t: "Характер и правила", s: "Общий для всех связок: и для сборки из трёх частей, и для Gemini Live и OpenAI Realtime. Длинный промпт — дороже каждый ответ.", area: 14 },
-  "pipeline.llm.history_messages": { t: "Память разговора", s: "Сколько последних реплик модель помнит внутри звонка.", unit: "", step: 1, range: true, fmt: (v) => v + " " + (v % 10 === 1 && v % 100 !== 11 ? "реплика" : v % 10 >= 2 && v % 10 <= 4 && (v % 100 < 12 || v % 100 > 14) ? "реплики" : "реплик") },
-  "night.enabled": { t: "Ночной режим по расписанию", s: "Тише ночью, короче разговор, без уведомлений." },
-  "night.start": { t: "Начало ночи", s: "Местное время." },
-  "night.end": { t: "Конец ночи", s: "Утром громкость поднимется до дневной, если она задана и сейчас тише." },
-  "night.volume": { t: "Громкость ночью", s: "В начале ночи убавляет до этого уровня. Если было тише — не трогает.", unit: "из 10", step: 1, range: true },
-  "night.day_volume": { t: "Громкость утром", s: "В конце ночи прибавляет до этого уровня. Если было громче — не трогает.", unit: "из 10", step: 1, range: true },
-  "night.alarm_volume": { t: "Громкость будильника", s: "В любое время суток.", unit: "из 10", step: 1, range: true },
-  "night.follow_up_s": { t: "Окно после ответа ночью", s: "0 — одна реплика и тишина.", unit: "с", step: 1, range: true, fmt: (v) => (v ? v + " с" : "выкл") },
-  "night.ignore_wake": { t: "Не слушать слово активации", s: "Ночью отвечает только на кнопку." },
-  "night.quiet_notify": { t: "Без уведомлений на телефон", s: "Кроме «где мой телефон»." },
-  "budget.enabled": { t: "Следить за тратами", s: "При превышении лимита платные связки не используются." },
-  "budget.daily_usd": { t: "Лимит в день", s: "В долларах.", unit: "$", step: 0.1 },
-  "budget.monthly_usd": { t: "Лимит в месяц", s: "В долларах.", unit: "$", step: 1 },
+  "pipeline.max_utterance_s": { t: $t("Самая длинная фраза"), s: $t("Дольше — фраза обрезается и уходит в распознавание."), unit: $t("с"), step: 1, range: true },
+  "pipeline.barge_in": { t: $t("Можно перебивать"), s: $t("Заговорили поверх ответа — колонка приглушает себя, проверяет, что это не её эхо, и обрывает ответ. Выключено — ответ доигрывает, а фраза не теряется: ответ на неё сразу после.") },
+  "assistant.local_commands": { t: $t("Быстрые команды без модели"), s: $t("Таймер, громкость, радио, музыка, стоп — сразу, без запроса к модели.") },
+  "pipeline.stt.prompt": { t: $t("Подсказка распознавателю"), s: $t("Какие слова ждать: имена, исполнители. Пусто — выключена (по умолчанию). Каждое слово подсказки оплачивается при каждой фразе."), prompt: true },
+  "pipeline.llm.asr_note": { t: $t("Сказать модели, что текст из распознавания"), s: $t("Модель поправит очевидные ошибки распознавания по смыслу.") },
+  "pipeline.llm.system_prompt": { t: $t("Характер и правила"), s: $t("Общий для всех связок: и для сборки из трёх частей, и для Gemini Live и OpenAI Realtime. Длинный промпт — дороже каждый ответ."), area: 14 },
+  "pipeline.llm.history_messages": { t: $t("Память разговора"), s: $t("Сколько последних реплик модель помнит внутри звонка."), unit: "", step: 1, range: true, fmt: (v) => v + " " + (v % 10 === 1 && v % 100 !== 11 ? $t("реплика") : v % 10 >= 2 && v % 10 <= 4 && (v % 100 < 12 || v % 100 > 14) ? $t("реплики") : $t("реплик")) },
+  "night.enabled": { t: $t("Ночной режим по расписанию"), s: $t("Тише ночью, короче разговор, без уведомлений.") },
+  "night.start": { t: $t("Начало ночи"), s: $t("Местное время.") },
+  "night.end": { t: $t("Конец ночи"), s: $t("Утром громкость поднимется до дневной, если она задана и сейчас тише.") },
+  "night.volume": { t: $t("Громкость ночью"), s: $t("В начале ночи убавляет до этого уровня. Если было тише — не трогает."), unit: $t("из 10"), step: 1, range: true },
+  "night.day_volume": { t: $t("Громкость утром"), s: $t("В конце ночи прибавляет до этого уровня. Если было громче — не трогает."), unit: $t("из 10"), step: 1, range: true },
+  "night.alarm_volume": { t: $t("Громкость будильника"), s: $t("В любое время суток."), unit: $t("из 10"), step: 1, range: true },
+  "night.follow_up_s": { t: $t("Окно после ответа ночью"), s: $t("0 — одна реплика и тишина."), unit: $t("с"), step: 1, range: true, fmt: (v) => (v ? v + $t(" с") : $t("выкл")) },
+  "night.ignore_wake": { t: $t("Не слушать слово активации"), s: $t("Ночью отвечает только на кнопку.") },
+  "night.quiet_notify": { t: $t("Без уведомлений на телефон"), s: $t("Кроме «где мой телефон».") },
+  "budget.enabled": { t: $t("Следить за тратами"), s: $t("При превышении лимита платные связки не используются.") },
+  "budget.daily_usd": { t: $t("Лимит в день"), s: $t("В долларах."), unit: "$", step: 0.1 },
+  "budget.monthly_usd": { t: $t("Лимит в месяц"), s: $t("В долларах."), unit: "$", step: 1 },
 };
 
 const PAGES = {
@@ -74,23 +74,23 @@ async function loadPromptExtras() {
   }
   const box = $("promptExtras");
   box.hidden = false;
-  const who = d.bundle ? "Основная связка «" + d.bundle + "»" : "Основная связка";
+  const who = d.bundle ? $t("Основная связка «") + d.bundle + QR : $t("Основная связка");
   if (!d.uses_prompt) {
-    $("peNote").textContent = who + " не использует этот промпт: у неё свои правила.";
+    $("peNote").textContent = who + $t(" не использует этот промпт: у неё свои правила.");
     $("peList").replaceChildren();
     return;
   }
   $("peNote").textContent =
-    who + ". К промпту выше при каждом разговоре дописывается вот это. " +
-    "Отдельно модель получает описания инструментов: музыка, таймеры, громкость, поиск, умный дом.";
+    who + $t(". К промпту выше при каждом разговоре дописывается вот это. ") +
+    $t("Отдельно модель получает описания инструментов: музыка, таймеры, громкость, поиск, умный дом.");
   $("peList").replaceChildren(
     ...(d.extras.length
       ? d.extras.map((x) => {
           const det = el("details", undefined, "pe");
-          det.append(el("summary", x.title), el("p", x.text, "pe-text"));
+          det.append(el("summary", $t(x.title)), el("p", x.text, "pe-text"));
           return det;
         })
-      : [el("p", "Ничего: сейчас уходит только промпт выше.", "muted")])
+      : [el("p", $t("Ничего: сейчас уходит только промпт выше."), "muted")])
   );
 }
 
@@ -98,7 +98,7 @@ async function saveSetting(key, value) {
   S.busy = true;
   try {
     S.data = await api("POST", "api/settings", { [key]: value });
-    toast(value === null ? "Как в dotvoice.toml" : "Сохранено");
+    toast(value === null ? $t("Как в dotvoice.toml") : $t("Сохранено"));
   } catch (e) {
     toast(e.message);
   }
@@ -107,10 +107,10 @@ async function saveSetting(key, value) {
 }
 
 async function applySettings() {
-  if (!confirm("Перезапустить колонку, чтобы применить настройки? Это займёт около 5 секунд, идущий разговор прервётся.")) return;
+  if (!confirm($t("Перезапустить колонку, чтобы применить настройки? Это займёт около 5 секунд, идущий разговор прервётся."))) return;
   try {
     await api("POST", "api/restart");
-    toast("Перезапускаю…");
+    toast($t("Перезапускаю…"));
     setTimeout(loadSettings, 7000);
   } catch (e) {
     toast(e.message);
@@ -138,9 +138,9 @@ function control(f, m) {
     i.placeholder = "23:00";
     i.pattern = "([01]?[0-9]|2[0-3]):[0-5][0-9]";
     i.value = f.value || "";
-    i.setAttribute("aria-label", m.t + ", ЧЧ:ММ");
+    i.setAttribute("aria-label", m.t + $t(", ЧЧ:ММ"));
     i.onchange = () => {
-      if (!i.checkValidity() || !i.value) return toast("Время в виде 23:00");
+      if (!i.checkValidity() || !i.value) return toast($t("Время в виде 23:00"));
       const [h, mi] = i.value.split(":");
       save(String(Number(h)).padStart(2, "0") + ":" + mi);
     };
@@ -154,16 +154,16 @@ function control(f, m) {
     ta.value = f.value || "";
     ta.setAttribute("aria-label", m.t);
     const act = el("div", undefined, "actions");
-    const ok = el("button", "Сохранить");
+    const ok = el("button", $t("Сохранить"));
     // Сохранять нечего, пока текст не изменён.
     ok.disabled = true;
     ta.oninput = () => (ok.disabled = ta.value === (f.value || ""));
     ok.onclick = () => save(ta.value);
     act.append(ok);
     if (m.prompt) {
-      ta.placeholder = "Выключена. Пример: Исполнители: Карандаш, Земфира.";
+      ta.placeholder = $t("Выключена. Пример: Исполнители: Карандаш, Земфира.");
       if (f.value) {
-        const off = el("button", "Выключить", "ghost");
+        const off = el("button", $t("Выключить"), "ghost");
         off.onclick = () => save("");
         act.append(off);
       }
@@ -174,7 +174,7 @@ function control(f, m) {
   // Числа: ползунок или поле.
   const w = el("div", undefined, "set-num");
   const unset = f.value === null || f.value === undefined;
-  const out = el("span", unset ? "не задано" : m.fmt ? m.fmt(f.value) : fmtNum(f.value, m), "val");
+  const out = el("span", unset ? $t("не задано") : m.fmt ? m.fmt(f.value) : fmtNum(f.value, m), "val");
   const i = el("input");
   if (m.range && f.min !== null && f.max !== null) {
     i.type = "range";
@@ -216,9 +216,9 @@ function settingRow(key) {
   const title = el("div", m.t, "set-title");
   if (f.changed) {
     const ch = el("span", undefined, "set-chg");
-    ch.append(" изменено · ");
-    const rs = el("button", "сбросить", "linkbtn");
-    rs.title = "Как в dotvoice.toml: " + (f.base === null || f.base === undefined ? "по умолчанию" : typeof f.base === "boolean" ? (f.base ? "да" : "нет") : String(f.base).slice(0, 60));
+    ch.append($t(" изменено · "));
+    const rs = el("button", $t("сбросить"), "linkbtn");
+    rs.title = $t("Как в dotvoice.toml: ") + (f.base === null || f.base === undefined ? $t("по умолчанию") : typeof f.base === "boolean" ? (f.base ? $t("да") : $t("нет")) : String(f.base).slice(0, 60));
     rs.onclick = () => saveSetting(key, null);
     ch.append(rs);
     title.append(ch);
@@ -234,7 +234,7 @@ function renderSettings() {
   const ap = $("tbApply");
   ap.hidden = !S.data.pending;
   ap.onclick = applySettings;
-  ap.title = "Изменения сохранены и заработают после перезапуска колонки (около 5 секунд)";
+  ap.title = $t("Изменения сохранены и заработают после перезапуска колонки (около 5 секунд)");
   Object.entries(PAGES).forEach(([id, keys]) => {
     const box = $(id);
     if (!box) return;

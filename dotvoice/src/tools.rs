@@ -370,7 +370,13 @@ impl Toolbox {
                 if rt.media.now().is_some() {
                     return self.music_control(MusicAction::Stop, lang).await;
                 }
-                tracing::info!("отбой: заканчиваю разговор без ответа");
+                tracing::info!(
+                    "{}",
+                    crate::tr!(
+                        "отбой: заканчиваю разговор без ответа",
+                        "dismissed: ending the conversation without an answer"
+                    )
+                );
                 self.end_after_reply.store(true, Ordering::SeqCst);
                 String::new()
             }
@@ -523,7 +529,10 @@ impl Toolbox {
                     }
                 }
                 Err(e) => {
-                    tracing::warn!("переключение движка: {e:#}");
+                    tracing::warn!(
+                        "{}",
+                        crate::tr!("переключение движка: {e:#}", "engine switch: {e:#}")
+                    );
                     if en {
                         "That assistant isn't set up.".into()
                     } else {
@@ -588,7 +597,7 @@ impl Toolbox {
                         }
                     }
                     Err(e) => {
-                        tracing::warn!("подкаст: {e:#}");
+                        tracing::warn!("{}", crate::tr!("подкаст: {e:#}", "podcast: {e:#}"));
                         if en {
                             format!("Couldn't play the podcast {q}.")
                         } else {
@@ -609,7 +618,7 @@ impl Toolbox {
                         }
                     }
                     Err(e) => {
-                        tracing::warn!("звук: {e:#}");
+                        tracing::warn!("{}", crate::tr!("звук: {e:#}", "sound: {e:#}"));
                         (if en {
                             "Sleep sounds aren't set up."
                         } else {
@@ -636,16 +645,18 @@ impl Toolbox {
                 })
                 .into()
             }
-            Intent::Weather => match crate::weather::now(&rt.cfg.weather, rt.location().as_ref(), en).await {
-                Ok(w) => w,
-                Err(e) => {
-                    tracing::warn!("погода: {e:#}");
-                    (if en {
-                        "No weather data."
-                    } else {
-                        "Не получилось узнать погоду."
-                    })
-                    .into()
+            Intent::Weather => {
+                match crate::weather::now(&rt.cfg.weather, rt.location().as_ref(), en).await {
+                    Ok(w) => w,
+                    Err(e) => {
+                        tracing::warn!("{}", crate::tr!("погода: {e:#}", "weather: {e:#}"));
+                        (if en {
+                            "No weather data."
+                        } else {
+                            "Не получилось узнать погоду."
+                        })
+                        .into()
+                    }
                 }
             },
             Intent::Scene(name) => self.run_scene(&name, lang).await,
@@ -665,7 +676,7 @@ impl Toolbox {
                     }
                 }
                 Err(e) => {
-                    tracing::warn!("режим: {e:#}");
+                    tracing::warn!("{}", crate::tr!("режим: {e:#}", "mode: {e:#}"));
                     if en {
                         "Couldn't change the mode.".into()
                     } else {
@@ -762,7 +773,7 @@ impl Toolbox {
                 }
             }
             Err(e) => {
-                tracing::warn!("музыка: {e:#}");
+                tracing::warn!("{}", crate::tr!("музыка: {e:#}", "music: {e:#}"));
                 if en {
                     "Couldn't start the music.".into()
                 } else {
@@ -851,7 +862,7 @@ impl Toolbox {
                 (if en { eng } else { ru }).into()
             }
             Err(e) => {
-                tracing::warn!("музыка: {e:#}");
+                tracing::warn!("{}", crate::tr!("музыка: {e:#}", "music: {e:#}"));
                 if en {
                     "The music player didn't respond.".into()
                 } else {
@@ -1077,16 +1088,29 @@ impl Toolbox {
                     };
                 }
                 Err(e) => {
-                    tracing::warn!("погода: поиск места: {e:#}");
-                    return (if en { "No weather data." } else { "Не получилось узнать погоду." }).into();
+                    tracing::warn!(
+                        "{}",
+                        crate::tr!("погода: поиск места: {e:#}", "weather: place search: {e:#}")
+                    );
+                    return (if en {
+                        "No weather data."
+                    } else {
+                        "Не получилось узнать погоду."
+                    })
+                    .into();
                 }
             }
         };
         match crate::weather::report(&rt.cfg.weather, &loc, days, named.as_deref(), en).await {
             Ok(w) => w,
             Err(e) => {
-                tracing::warn!("погода: {e:#}");
-                (if en { "No weather data." } else { "Не получилось узнать погоду." }).into()
+                tracing::warn!("{}", crate::tr!("погода: {e:#}", "weather: {e:#}"));
+                (if en {
+                    "No weather data."
+                } else {
+                    "Не получилось узнать погоду."
+                })
+                .into()
             }
         }
     }
@@ -1099,7 +1123,13 @@ impl Toolbox {
                 if media.now().is_some_and(|n| n.kind == "spotify")
                     && let Err(e) = sp.pause().await
                 {
-                    tracing::warn!("таймер сна: пауза Spotify: {e:#}");
+                    tracing::warn!(
+                        "{}",
+                        crate::tr!(
+                            "таймер сна: пауза Spotify: {e:#}",
+                            "sleep timer: Spotify pause: {e:#}"
+                        )
+                    );
                 }
             }) as crate::media::OnSleep
         });
@@ -1169,7 +1199,7 @@ impl Toolbox {
                 }
             }
             Err(e) => {
-                tracing::warn!("радио: {e:#}");
+                tracing::warn!("{}", crate::tr!("радио: {e:#}", "radio: {e:#}"));
                 if en {
                     "The station didn't start.".into()
                 } else {
@@ -1190,7 +1220,7 @@ impl Toolbox {
                 format!("Нет сценария {name}.")
             };
         };
-        tracing::info!(scene = %sc.name, "сценарий");
+        tracing::info!(scene = %sc.name, "{}", crate::tr!("сценарий", "scene"));
         let mut said: Vec<String> = vec![];
         if let Some(v) = sc.volume {
             let _ = rt.events.send(DeviceEvent::Volume {
@@ -1205,7 +1235,10 @@ impl Toolbox {
         if sc.weather {
             match crate::weather::now(&rt.cfg.weather, rt.location().as_ref(), en).await {
                 Ok(w) => said.push(w),
-                Err(e) => tracing::warn!("сценарий: погода: {e:#}"),
+                Err(e) => tracing::warn!(
+                    "{}",
+                    crate::tr!("сценарий: погода: {e:#}", "scene: weather: {e:#}")
+                ),
             }
         }
         if let (Some(cal), Some(ha)) = (&sc.calendar, &rt.ha) {
@@ -1250,7 +1283,10 @@ impl Toolbox {
                             format!("Сегодня: {list}.")
                         });
                     }
-                    Err(e) => tracing::warn!("сценарий: календарь: {e:#}"),
+                    Err(e) => tracing::warn!(
+                        "{}",
+                        crate::tr!("сценарий: календарь: {e:#}", "scene: calendar: {e:#}")
+                    ),
                 }
             }
         }
@@ -1258,24 +1294,36 @@ impl Toolbox {
             for cmd in &sc.ha {
                 match ha.process(cmd).await {
                     Ok(_) => {}
-                    Err(e) => tracing::warn!("сценарий: HA {cmd}: {e:#}"),
+                    Err(e) => tracing::warn!(
+                        "{}",
+                        crate::tr!("сценарий: HA {cmd}: {e:#}", "scene: HA {cmd}: {e:#}")
+                    ),
                 }
             }
         }
         if let Some(r) = &sc.radio {
             if let Err(e) = rt.media.play_radio(r, &self.device_id, None).await {
-                tracing::warn!("сценарий: радио: {e:#}");
+                tracing::warn!(
+                    "{}",
+                    crate::tr!("сценарий: радио: {e:#}", "scene: radio: {e:#}")
+                );
             }
         } else if let Some(p) = &sc.podcast {
             if let Err(e) = rt.media.play_podcast(p, 0, &self.device_id).await {
-                tracing::warn!("сценарий: подкаст: {e:#}");
+                tracing::warn!(
+                    "{}",
+                    crate::tr!("сценарий: подкаст: {e:#}", "scene: podcast: {e:#}")
+                );
             }
         } else if let Some(k) = sc.sound.as_deref().and_then(crate::media::SoundKind::parse)
             && let Err(e) = rt
                 .media
                 .play_sound(k, sc.sound_minutes, &self.device_id, en)
         {
-            tracing::warn!("сценарий: звук: {e:#}");
+            tracing::warn!(
+                "{}",
+                crate::tr!("сценарий: звук: {e:#}", "scene: sound: {e:#}")
+            );
         }
         if said.is_empty() {
             (if en { "Done." } else { "Готово." }).into()

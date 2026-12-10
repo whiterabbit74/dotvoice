@@ -36,7 +36,14 @@ impl StateDir {
         };
         match bytes {
             Ok(b) => serde_json::from_slice(&b).unwrap_or_else(|e| {
-                tracing::warn!("{}: битый файл, начинаю с пустого: {e}", p.display());
+                tracing::warn!(
+                    "{}",
+                    crate::tr!(
+                        "{}: битый файл, начинаю с пустого: {e}",
+                        "{}: broken file, starting empty: {e}",
+                        p.display()
+                    )
+                );
                 T::default()
             }),
             Err(_) => T::default(),
@@ -62,7 +69,10 @@ impl StateDir {
         } {
             Ok(b) => b,
             Err(e) => {
-                tracing::warn!("не записать {}: {e}", p.display());
+                tracing::warn!(
+                    "{}",
+                    crate::tr!("не записать {}: {e}", "cannot write {}: {e}", p.display())
+                );
                 return;
             }
         };
@@ -93,7 +103,14 @@ fn write_file(p: &Path, bytes: &[u8]) {
     })();
     if let Err(e) = r {
         let _ = std::fs::remove_file(&tmp);
-        tracing::warn!("не записать {}: {e:#}", p.display());
+        tracing::warn!(
+            "{}",
+            crate::tr!(
+                "не записать {}: {e:#}",
+                "cannot write {}: {e:#}",
+                p.display()
+            )
+        );
     }
 }
 

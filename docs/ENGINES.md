@@ -1,192 +1,228 @@
-# Движки и провайдеры
+# Engines and providers
 
-Сверено 2026-12-02 по документации и репозиториям, без входа в аккаунты и без ключей.
-Движок выбирается в `dotvoice.toml` (`engine = ...`). Шаблон: `deploy/dotvoice.example.toml`. Готовые профили: `deploy/profiles/`.
+[Русская версия](ENGINES.ru.md)
 
-## NOT DONE / NEEDS ATTENTION
+The engine is how the speaker talks: who hears you and who answers. Pick it on the
+speaker's page (Engines tab) or in `dotvoice.toml` (`engine = …`). Every setting:
+[deploy/dotvoice.example.toml](../deploy/dotvoice.example.toml). Ready-made
+configs: [deploy/profiles/](../deploy/profiles/).
 
-1. Ни один движок не проверен на настоящем аккаунте или ключе. Проверено только на заглушках (`dotvoice/tests/`). ARMv7 в qemu проверен через хук и `fake_echo.py`.
-2. `chatgpt` и `chatgpt_dot` неофициальные: эндпоинты веб-сессии могут поменяться в любой день. Шаг 0 владельца: `ROADMAP.md`, A3–A4.
-3. Модель LLM по умолчанию `gpt-5-mini` не сверена со списком моделей аккаунта. Перед запуском проверить и поменять `[pipeline.llm] model`.
-4. OpenRouter TTS: частота `pcm` в документации дана не для всех моделей (Azure MAI-Voice 24 кГц, HeyGen 44.1 кГц). `wav` есть только у Gemini TTS. Задавать `[pipeline.tts] sample_rate` под выбранную модель.
-5. Имена моделей OpenRouter в профиле (`google/gemini-3.8-flash-lite-tts`, `openai/gpt-5-mini`) взяты из документации и не проверены запросом к каталогу.
-6. Лимиты голоса ChatGPT для тарифа владельца не проверены. Справка: https://help.openai.com/en/articles/20001274-chatgpt-voice
-7. GPT-Live (`wss://api.openai.com/v1/live/sessions`) не реализован: задача `ROADMAP.md` G2.
-8. `gemini_live`: id Gemini 4 Live — `gemini-4-live` (страница модели AI Studio, «Last updated December 2026», прочитана 05.12; в changelog записи ещё нет). `model = "auto"` выбирает её из списка моделей ключа; без списка — `gemini-3.8-live`. На настоящем ключе не проверено. Бесплатные лимиты на проект видны только в AI Studio владельца.
-17. Gemini 4 Live сверено по странице модели 05.12, на живом ключе не проверено: уровень размышлений, NON_BLOCKING, поиск Google, голос в `speechConfig.voiceConfig.voice`.
-9. Kokoro-FastAPI: поддержка `pcm` не подтверждена, в профилях `format = "wav"`.
-10. Цены в `[budget.prices]` — примерные значения по умолчанию, не сверены с прайсами провайдеров.
-11. Поиск в интернете и Claude проверены только на заглушках, без настоящих ключей: `claude-haiku-5-5`, серверный `web_search_20250305`, `openrouter:web_search` в `/chat/completions`, `googleSearch` в Gemini Live, Responses API, Exa, Brave.
-12. Цену Brave Search не сверял. Поиск Google в Gemini Live: 5000 запросов в месяц бесплатно, дальше 14 $ за 1000 (страница цен Gemini API); бесплатный остаток колонка не считает. В `[budget.prices] web_search_per_1k` по умолчанию 10 $ за 1000 для всех.
-13. ElevenLabs: работают ли теги интонации в русской речи, документация не говорит. Проверить на живом голосе. Двусторонний WebSocket v4 Turbo не сделан: текст уходит в синтез по фразам HTTP-потоком.
-14. Поиск голосом ChatGPT (`chatgpt`, `chatgpt_dot`) на нашем движке не проверен: по объявлению OpenAI от 2024-12-16 голос ищет сам.
-15. `stability = 0.5` по умолчанию взят по пресету Natural у `eleven_v3`; для v4 значения пресетов в документации не нашёл. Подобрать на живом голосе.
-16. Подсказки моделей и голосов на вкладке «Голос и модели» (OpenAI, ChatGPT, Gemini, OpenRouter) не сверены со списками провайдеров: поле модели и голоса можно ввести вручную.
+## Which engine
 
-## Какой движок выбрать
+| `engine` | Pays for it | Latency | Interrupting | Smart home by voice | Web search |
+|---|---|---|---|---|---|
+| `chatgpt` | ChatGPT subscription | ~1 s, full duplex | by voice | no | ChatGPT itself, on OpenAI's side |
+| `chatgpt_dot` | ChatGPT subscription (Dot) | ~1 s | by voice | no | ChatGPT itself, on OpenAI's side |
+| `gemini_live` | AI Studio key, free tier exists | ~1 s | by voice (Google's VAD) | yes, `home_assistant` tool | Google Search, by Gemini itself |
+| `openai_realtime` | API key, per minute | ~1 s | by voice (OpenAI's VAD) | yes, `home_assistant` tool | dotvoice's `web_search` tool |
+| `pipeline` | provider keys, or local servers for free | 2–4 s | by the button; by voice with `barge_in = true` | yes, `home_assistant` tool | Claude and OpenRouter themselves; otherwise dotvoice's `web_search` |
+| `mock` | — | — | yes | — | — (repeats what you said: a sound check) |
 
-| `engine` | Оплата | Задержка | Перебивание | Умный дом голосом | Где работает | Поиск в интернете |
-|---|---|---|---|---|---|---|
-| `mock` | — | — | да | — | везде, проверка звука | — |
-| `chatgpt` | подписка ChatGPT | ~1 с, полный дуплекс | голосом | нет | Echo | сам ChatGPT, на стороне OpenAI |
-| `chatgpt_dot` | подписка ChatGPT (Dot) | ~1 с | голосом | нет | Echo | сам ChatGPT, на стороне OpenAI |
-| `openai_realtime` | API-ключ, за минуты | ~1 с | голосом (VAD OpenAI) | да, инструмент `home_assistant` | Echo | свой инструмент `web_search` |
-| `pipeline` | ключи провайдеров или локальные серверы | 2–4 с | кнопкой; голосом при `barge_in = true` | да, инструмент `home_assistant` | Echo | Claude и OpenRouter сами; иначе свой `web_search` |
-| `gemini_live` | ключ AI Studio, есть бесплатный уровень | ~1 с | голосом (VAD Google) | да, инструмент `home_assistant` | Echo | Google Search, сам Gemini |
+Timers, alarms, volume, memory, music and switching engines are tools of
+`gemini_live`, `openai_realtime` and `pipeline`; `pipeline` also runs simple
+commands locally, without the LLM. `chatgpt` and `chatgpt_dot` have no tools: they
+only talk. To get commands too, put another engine on the action button
+(`[routes] button = "gemini_live"`).
 
-Таймеры, будильники, громкость, память, музыка и переключение движка есть как инструменты в `pipeline`, `openai_realtime`, `gemini_live`; в `pipeline` ещё и локальными командами без LLM (`Toolbox::local_intent`). Realtime-движкам (`openai_realtime`, `gemini_live`) звук уходит сразу в модель, текста до модели нет, поэтому там те же действия выполняет та же `Toolbox` по вызову инструмента. Разобрать фразу до движка для них можно только своим распознаванием на каждую реплику, а это лишняя секунда задержки, поэтому так не делаем. В `chatgpt`/`chatgpt_dot` инструментов нет: повесь кнопку на `pipeline` (`[routes] button`).
+## chatgpt: ChatGPT Voice with your subscription
 
-Рекомендация: сначала `mock`, потом `chatgpt` (подписка). Если веб-голос сломается или нужен умный дом голосом — `openai_realtime` или `pipeline`.
+- Uses the speaker's own ChatGPT session (`tools/chatgpt-login.sh`): the same voice
+  endpoints as chatgpt.com, WebRTC with Opus.
+- `[chatgpt] mode`: `wingman` (what the web app uses now), `standard`, `advanced`.
+- Unofficial: OpenAI can change these endpoints at any time.
+- ChatGPT voice searches the web by itself; dotvoice can't turn that on or off.
+- Protocol: [PROTOCOLS.md](PROTOCOLS.md), section 4.
 
-## chatgpt — ChatGPT Voice по подписке
+## chatgpt_dot: one of your ChatGPT Dots
 
-- Веб-сессия владельца (`auth_file`), `POST /realtime/{wm|vps|vp}`, WebRTC, Opus, DataChannel `oai-events`.
-- `mode`: `wingman` (веб-интерфейс сейчас), `standard`, `advanced`.
-- Протокол: `PROTOCOLS.md`, раздел 4.
+- The same WebRTC, another signalling: `POST /backend-api/tbo/{dot_id}/voice/calls`,
+  then `attach` and `stop`.
+- `[chatgpt] dot_id` is the part of the Dot's page address after `/dots/`, in the form
+  `<account_id>~<dot_id>`.
+- Protocol: [PROTOCOLS.md](PROTOCOLS.md), section 6.
 
-## chatgpt_dot — ChatGPT Dot по подписке (как в agent-bridge)
+## gemini_live: Gemini Live API with an AI Studio key
 
-- Тот же WebRTC, другой сигналинг: `POST /backend-api/tbo/{dot_id}/voice/calls` (JSON), затем `attach` и `stop`.
-- `dot_id` = часть адреса страницы Dot после `/dots/`, вид `<account_id>~<dot_id>`. Снимает владелец в своём браузере.
-- Протокол: `PROTOCOLS.md`, раздел 6. Код agent-bridge не копировался (его клиент — патч к Alisa без лицензии).
+- Key: `GEMINI_API_KEY`, from https://aistudio.google.com/apikey. There is a free
+  tier with per-project limits (shown in AI Studio).
+- WebSocket `BidiGenerateContent`. The microphone goes in as 16 kHz PCM as is; the
+  answer comes back as 24 kHz PCM. Interrupting and tool calls are Gemini's own.
+- Google Search runs inside Gemini (`google_search = true`, on by default).
+- `[gemini_live.setup_extra]` adds fields to the `setup` message as is, in case Google
+  changes the format.
 
-Поиск в `chatgpt` и `chatgpt_dot`: голос ChatGPT ищет в интернете сам, на стороне OpenAI (объявление 2024-12-16 «Search with Advanced Voice»). Включить или выключить его из dotvoice нельзя.
+### Model: `model = "auto"` (default)
 
-## openai_realtime — OpenAI Realtime API по ключу
+- Before a call dotvoice asks the key's model list (`GET {api_base}/models`) and takes
+  the newest Live model (`gemini-4-…` over `gemini-3.8-…`). The list is kept for a day.
+- No list, or no Live model in it: `fallback_model` (`gemini-3.8-live`). Your own:
+  `model = "gemini-3.8-live"` or `"gemini-3.8-live-extended-thinking"`.
+- Gemini 4 Live (`gemini-4-live`, December 2026): first sound in about 0.4 s, over
+  2000 ready voices, function calls and Google Search.
 
-- `wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1`, `Authorization: Bearer`.
-- PCM 24 кГц; dotvoice пересэмплирует 16→24 и 24→48 кГц.
-- Голоса: alloy, ash, ballad, coral, echo, sage, shimmer, verse, marin, cedar. Голос нельзя сменить после первого ответа.
-- `vad`: `semantic_vad` или `server_vad`. Сессия до 60 минут.
-- Протокол: `PROTOCOLS.md`, раздел 7.
-- Встроенного поиска у Realtime API нет: типы инструментов только `function` и `mcp`, встроенный `web_search` не работает (подтверждение сотрудника OpenAI на форуме). Поэтому даём свой инструмент `web_search` из `[web_search]` (`web_search = true`). Он выполняется отдельной задачей: звук и события в это время не стоят.
+### Thinking, tools, voice
 
-## gemini_live — Gemini Live API по ключу AI Studio
+- `thinking_level = "low" | "medium" | "high"`. Empty = the model's fast mode.
+  `gemini-3.8-live` doesn't take a level, so none is sent to it. On the page: Engines →
+  Gemini Live → Thinking level.
+- With deep thinking (`*-extended-thinking`, or a level on `gemini-4-live`) Gemini
+  allows only non-blocking functions; dotvoice sends them so.
+- Fast mode with `async_tools = true`: non-blocking functions, and the model tells the
+  result when it finishes speaking.
+- `voice`: a ready voice name (`Kore`, `Puck`…) or the id of your own voice. The page
+  lists the key's voice catalog; the key never goes to the page.
 
-- `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=…`.
-- Первое сообщение `setup`: `model: "models/<модель>"`, `responseModalities: ["AUDIO"]`, `systemInstruction`, `tools: [{googleSearch: {}}, {functionDeclarations}]`; поиск Google выполняет сам Gemini (`google_search = true`, по умолчанию включён); ждём `setupComplete` (до него звонок считается «не поднялся» и уходит в запасной).
-- Вход: `realtimeInput.audio` PCM 16 кГц (`audio/pcm;rate=16000`) — микрофон Echo без пересэмплирования. Выход: `serverContent.modelTurn.parts[].inlineData` PCM 24 кГц.
-- Перебивание: `serverContent.interrupted`. Инструменты: `toolCall.functionCalls` → `toolResponse.functionResponses`.
-- `[gemini_live.setup_extra]` кладёт поля в `setup` как есть, если Google поменяет формат.
+### Prices (Gemini API pricing page, December 2026)
 
-### Модель: `model = "auto"` (по умолчанию)
-
-- Перед звонком `GET {api_base}/models` с ключом (`x-goog-api-key`). Берём модели с методом `bidiGenerateContent` и `live` в имени, без `translate`, `transcri`, `tts`. Побеждает наибольшая версия в имени (`gemini-4-…` > `gemini-3.8-…`), при равенстве — самое короткое имя. Ответ живёт сутки.
-- Список не получен или в нём нет Live-моделей — `fallback_model` (`gemini-3.8-live`). Своя модель: `model = "gemini-3.8-live"` или `"gemini-3.8-live-extended-thinking"`.
-- Gemini 4 Live (анонс 2026-12-02), id `gemini-4-live`: на странице модели версия Stable, вход 131 072 токенов, выход 65 536, первый звук ~0,39 с, 2000+ готовых голосов. Есть: функции, поиск Google. Нет: выполнение кода, Maps, URL context, кэш контекста. `auto` берёт её, как только она есть в списке моделей ключа.
-
-### Размышления, инструменты, голос
-
-- `thinking_level = "low" | "medium" | "high"` → `setup.generationConfig.thinkingConfig.thinkingLevel` (`LOW`…). Пусто = быстрый режим модели (у `gemini-4-live` это `MINIMAL`). `gemini-3.8-live` и `gemini-3.1-flash-live-preview` уровень не принимают — для них не отправляем. На странице: «Голос и модели» → Gemini Live → «Уровень размышлений».
-- Режим глубоких размышлений (`*-extended-thinking` или уровень у `gemini-4-live`): блокирующие функции запрещены, `scheduling` в ответе не поддерживается. Колонка тогда всегда ставит `behavior: "NON_BLOCKING"` и шлёт ответ без `scheduling`.
-- Быстрый режим + `async_tools = true` → `NON_BLOCKING`, ответ с `scheduling: "WHEN_IDLE"` (модель скажет результат, когда договорит). Пусто = блокирующие.
-- Голос: имя готового голоса (`Kore`, `Puck`…) → `speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName`; id своего голоса (`voice_…`, `voicekey_…`) → `speechConfig.voiceConfig.voice`. Каталог: `GET {api_base}/voices` (`page_size` до 1000, `page_token`, фильтр `language_code`; поля `id`, `display_name`, `type`, у своего голоса без хранения — `key`). Сначала свои голоса, потом готовые. Страница берёт его через `GET /api/voices/gemini`: сначала запрос с `language_code=ru-RU`, потом весь каталог; ключ наружу не уходит.
-
-### Цены (страница цен Gemini API, 2026-12-02)
-
-Одна таблица на `gemini-3.8-live`, `gemini-3.8-live-extended-thinking`, `gemini-3.1-flash-live-preview`. Страница `gemini-4-live` (05.12) даёт те же цены; выход включает токены размышлений. Поиск Google на платном уровне — не больше 1500 запросов в день.
-
-| Платный уровень | Цена |
+| Paid tier | Price |
 |---|---|
-| Вход: текст | 0,75 $ / 1M токенов |
-| Вход: звук | 3,00 $ / 1M токенов (0,005 $ / мин) |
-| Вход: картинка, видео | 1,00 $ / 1M токенов (0,002 $ / мин) |
-| Выход: текст | 4,50 $ / 1M токенов |
-| Выход: звук | 12,00 $ / 1M токенов (0,018 $ / мин) |
-| Поиск Google | 5000 запросов в месяц бесплатно, дальше 14 $ / 1000 |
-| Бесплатный уровень | бесплатно, лимиты на проект |
+| Input: audio | $3.00 / 1M tokens ($0.005 / min) |
+| Input: text | $0.75 / 1M tokens |
+| Output: audio | $12.00 / 1M tokens ($0.018 / min) |
+| Output: text | $4.50 / 1M tokens |
+| Google Search | 5000 queries a month free, then $14 / 1000 |
+| Free tier | free, per-project limits |
 
-Минута разговора на платном уровне: до 0,023 $ (микрофон 0,005 + речь модели 0,018 в худшем случае). `[budget.prices] gemini_live_per_min` по умолчанию `0.023`, так лимит расходов сразу ограничивает Gemini Live; на бесплатном уровне можно поставить 0.
+A minute of talk on the paid tier costs up to $0.023.
+`[budget.prices] gemini_live_per_min` is `0.023` by default, so the spending limit
+covers Gemini Live; on the free tier you can set it to 0.
 
-## pipeline — STT → LLM → TTS, любая комбинация
+## openai_realtime: OpenAI Realtime API with a key
 
-| Звено | `provider` | Эндпоинт | Модели (примеры) | Ключ |
-|---|---|---|---|---|
-| STT | `openai` | `POST {base}/audio/transcriptions`, multipart | `gpt-4o-mini-transcribe`, `gpt-4o-transcribe`, `whisper-1` | Bearer |
-| STT | `elevenlabs` | `POST https://api.elevenlabs.io/v1/speech-to-text`, multipart `file`, `model_id`, `language_code` | `scribe_v3` (`scribe_v2`, `scribe_v1`) | `xi-api-key` |
-| STT | `openrouter` | `POST https://openrouter.ai/api/v1/audio/transcriptions`, JSON `input_audio {data, format: "wav"}`, `language` | `openai/whisper-1`, `openai/gpt-4o-transcribe`, `microsoft/mai-transcribe-2` | Bearer |
-| LLM | `openai` (любой OpenAI-совместимый) | `POST {base}/chat/completions`, `stream: true`, `tools` | OpenAI; OpenRouter (`vendor/model`); Ollama; LM Studio; vLLM | Bearer |
-| LLM | `anthropic` | `POST https://api.anthropic.com/v1/messages`, `stream: true`, `anthropic-version: 2023-06-01`, `output_config.effort` | `claude-haiku-5-5` (по умолчанию) | `x-api-key` |
-| TTS | `openai` | `POST {base}/audio/speech`, `response_format: pcm` (24 кГц) | `gpt-4o-mini-tts` (+ `instructions`), `tts-1` | Bearer |
-| TTS | `elevenlabs` | `POST /v1/text-to-speech/{voice_id}/stream?output_format=pcm_{8000..48000}`, `voice_settings` | `eleven_v4_turbo` (~100 мс, теги), `eleven_v4` (лучше, медленнее, теги), `eleven_flash_v2_5` (дешевле, без тегов) | `xi-api-key` |
-| TTS | `piper` | `POST {base}/synthesize` JSON `{text, voice, length_scale}` → WAV (piper1-gpl `python3 -m piper.http_server`) | голоса `ru_RU-irina-medium`, `en_US-amy-medium` | нет |
-| TTS | `command` | программа: текст в stdin, сырой PCM s16le в stdout (`command = ["piper", "--model", "/voices/{voice}.onnx", "--output-raw"]`) | любая локальная | нет |
-| TTS | `openrouter` | `POST https://openrouter.ai/api/v1/audio/speech`, `response_format: pcm` (по умолчанию) или `wav` | `google/gemini-3.8-flash-lite-tts` (голос `Kore`), `mistralai/voxtral-mini-tts-2603`; список: `GET /api/v1/audio/speech/models` | Bearer |
+- Key: `OPENAI_API_KEY`, from https://platform.openai.com/api-keys.
+- `wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1`, 24 kHz PCM (dotvoice
+  resamples).
+- Voices: alloy, ash, ballad, coral, echo, sage, shimmer, verse, marin, cedar. The voice
+  can't change after the first answer.
+- `vad`: `semantic_vad` or `server_vad`. A session lasts up to 60 minutes.
+- The Realtime API has no built-in web search, so dotvoice gives the model its own
+  `web_search` tool (`[web_search]`). It runs as a separate task: sound doesn't stop
+  meanwhile.
+- Protocol: [PROTOCOLS.md](PROTOCOLS.md), section 7.
 
-- Провайдер `openai` в STT и TTS подходит любому OpenAI-совместимому серверу: задай `base_url` (faster-whisper-server/speaches, Kokoro-FastAPI, Groq). Профили без облака: `pipeline-local.toml` (Kokoro), `pipeline-offline.toml` (Piper, язык auto).
-- `language = "auto"`: STT без языка, язык фразы определяется по словам (кириллица/латиница), ответ и голос (`[pipeline.tts] voices`) — на языке вопроса.
-- Ключи только в окружении: в конфиге пишется имя переменной (`api_key_env`).
+## pipeline: speech-to-text → LLM → text-to-speech, any mix
+
+| Part | `provider` | Models (examples) | Key |
+|---|---|---|---|
+| Speech-to-text | `openai` (or any OpenAI-compatible server) | `gpt-4o-mini-transcribe`, `gpt-4o-transcribe`, `whisper-1` | `OPENAI_API_KEY` |
+| Speech-to-text | `elevenlabs` | `scribe_v3` | `ELEVENLABS_API_KEY` |
+| Speech-to-text | `openrouter` | `openai/whisper-1`, `openai/gpt-4o-transcribe`, `microsoft/mai-transcribe-2` | `OPENROUTER_API_KEY` |
+| LLM | `openai` (any OpenAI-compatible API) | OpenAI; OpenRouter (`vendor/model`); Ollama; LM Studio; vLLM | as the server needs |
+| LLM | `anthropic` | `claude-haiku-5-5` (default) | `ANTHROPIC_API_KEY` |
+| Text-to-speech | `openai` | `gpt-4o-mini-tts` (with `instructions`), `tts-1` | `OPENAI_API_KEY` |
+| Text-to-speech | `elevenlabs` | `eleven_v4_turbo` (~100 ms, tags), `eleven_v4` (better, slower, tags), `eleven_flash_v2_5` (cheaper, no tags) | `ELEVENLABS_API_KEY` |
+| Text-to-speech | `openrouter` | `google/gemini-3.8-flash-lite-tts` (voice `Kore`), `mistralai/voxtral-mini-tts-2603` | `OPENROUTER_API_KEY` |
+| Text-to-speech | `piper` | Piper HTTP server (`python3 -m piper.http_server`), voices like `en_US-amy-medium` | none |
+| Text-to-speech | `command` | any local program: text on stdin, raw s16le PCM on stdout | none |
+
+- The `openai` provider works with any OpenAI-compatible server: set `base_url`
+  (faster-whisper-server/speaches, Kokoro-FastAPI, Groq). Configs without the cloud:
+  `pipeline-local.toml` (Kokoro), `pipeline-offline.toml` (Piper).
+- `language = "auto"`: speech-to-text without a language, the language of each phrase
+  is guessed from its words, and the answer and the voice (`[pipeline.tts] voices`)
+  follow it. Only Russian and English are told apart this way.
+- Keys live only in `dotvoice.env` (or the page's Keys tab); the config names the
+  variable (`api_key_env`).
+- Settings: `vad_rms`, `silence_ms`, `min_speech_ms`, `max_utterance_s`, `barge_in`,
+  `system_prompt`, `temperature`, `max_tokens`, `history_messages`, `voice`, `speed`,
+  `instructions`, `sample_rate`, `format`.
+
 ### Claude (`provider = "anthropic"`)
 
-- Не отправляем `temperature`, `top_p`, `top_k`: новые модели отвечают 400. Размышление не выключаем, глубину задаёт `effort` (по умолчанию `low`). `max_tokens` включает размышление: в профиле 2000.
-- Поиск: серверный инструмент `{"type": "web_search_20250305", "name": "web_search", "max_uses": 3}` рядом с нашими. Блоки `server_tool_use` и `web_search_tool_result` мы не выполняем, а возвращаем в историю как есть, вместе с `thinking`. `stop_reason: pause_turn` — продолжаем ход тем же запросом. Ссылки и цитаты не озвучиваются.
-- Цена: Haiku 5.5 — 0,10 $ / 0,50 $ за 1 млн токенов (вход/выход), поиск — 10 $ за 1000 поисков плюс токены результатов. Профиль: `pipeline-claude.toml`.
+- No `temperature`, `top_p` or `top_k`: new models reject them. Thinking stays on,
+  `effort` sets its depth (`low` by default). `max_tokens` includes thinking: 2000 in
+  the profile.
+- Web search: Anthropic's server tool `web_search_20250305` next to dotvoice's tools.
+  Links and citations aren't read aloud.
+- Price: Haiku 5.5 is $0.10 / $0.50 per 1M tokens (input / output), search $10 per
+  1000 searches plus the result tokens. Profile: `pipeline-claude.toml`.
 
-### Поиск в интернете
+### Web search
 
-| Где | Как | Цена поиска |
+| Where | How | Search price |
 |---|---|---|
-| Claude | серверный `web_search_20250305`, `search_max_uses` | 10 $ / 1000 |
-| OpenRouter LLM | `{"type": "openrouter:web_search", "parameters": {"engine", "max_results"}}` в `tools`; цикл поиска на сервере OpenRouter. Плагин `web` устарел | Exa 0,007 $ за запрос (до 10 результатов); native — по цене модели |
-| Gemini Live | `{googleSearch: {}}` | 5000 в месяц бесплатно, дальше 14 $ / 1000 |
-| OpenAI Realtime, OpenAI/локальная LLM | свой инструмент `web_search`, `[web_search] provider` | `openai`: Responses API + `web_search`, 10 $ / 1000 плюс токены; `exa`: `/answer`, 5 $ / 1000; `brave`: не сверено |
+| Claude | server tool `web_search_20250305`, `search_max_uses` | $10 / 1000 |
+| OpenRouter LLM | `openrouter:web_search` server tool | Exa $0.007 per query; native search at the model's price |
+| Gemini Live | Google Search | 5000 a month free, then $14 / 1000 |
+| OpenAI Realtime, OpenAI or local LLM | dotvoice's `web_search` tool, `[web_search] provider` | `openai`: Responses API, $10 / 1000 plus tokens; `exa`: $5 / 1000; `brave` |
 
-Свой инструмент даётся модели, только если есть ключ провайдера поиска (по умолчанию тот же `OPENAI_API_KEY`). Модели уходит короткий текст без ссылок (до 1500 символов).
+dotvoice's own tool is given to the model only if the search provider's key is there
+(`OPENAI_API_KEY` by default). The model gets a short text without links, up to 1500
+characters.
 
-### Голос ElevenLabs v4 и интонации
+### ElevenLabs v4 voices and audio tags
 
-- `eleven_v4_turbo` — для разговора (~100 мс до первого звука), `eleven_v4` — лучше и медленнее. Обе знают русский.
-- Теги интонации в квадратных скобках (`[chuckles]`, `[sighs]`, `[whispers]`) понимают `eleven_v3` и `eleven_v4*`. Для них в системный промпт LLM добавляется подсказка: эмоции и теги везде, где уместно по смыслу, сила естественная и средняя, без перебора и без выкручивания на максимум. Это рекомендация модели, не запрет.
-- Для остальных TTS (OpenAI, OpenRouter/Gemini, Piper, Kokoro, command) теги вырезаются до синтеза. Из истории, логов и веб-страницы — всегда. Резка на фразы не рвёт тег.
-- Настройки `[pipeline.tts]`: `expressiveness` (`medium` по умолчанию / `low`) — примеры тегов в подсказке и `stability` по умолчанию (0,5, как пресет Natural / 0,65); `allowed_tags` (пусто = любые, иначе остальные вырезаются); `max_tags_per_reply` (пусто = без лимита); `audio_tags` (пусто = по модели).
-- `voice_settings`: `stability` (выше — ровнее, ниже — выразительнее), `similarity` → `similarity_boost` (ближе к образцу голоса, но может звучать менее естественно), `style` (у v4 нет, только старые модели), `speed` (0,7–1,2). SSML-паузы `<break>` v4 не понимает.
+- `eleven_v4_turbo` for conversation (~100 ms to the first sound), `eleven_v4` is
+  better and slower.
+- Audio tags in square brackets (`[chuckles]`, `[sighs]`, `[whispers]`) work with
+  `eleven_v3` and `eleven_v4*`. For them the LLM's prompt gets a hint to use emotions
+  and tags where they fit, at a natural strength.
+- For every other voice the tags are cut out before synthesis; they never reach the
+  history, the logs or the page.
+- `[pipeline.tts]`: `expressiveness` (`medium` by default, or `low`), `allowed_tags`
+  (empty = any), `max_tags_per_reply`, `audio_tags` (empty = by the model).
+- `voice_settings`: `stability` (higher is steadier, lower is more expressive),
+  `similarity` (closer to the voice sample), `speed` (0.7–1.2). v4 ignores `style` and
+  SSML `<break>`.
 
-- Настройки: `vad_rms`, `silence_ms`, `min_speech_ms`, `max_utterance_s`, `barge_in`, `system_prompt`, `temperature`, `max_tokens`, `history_messages`, `voice`, `speed`, `instructions`, `sample_rate`, `format`.
+## Smart home
 
-## Умный дом
+- The `home_assistant` tool (`gemini_live`, `openai_realtime`, `pipeline`) passes a
+  command to the Home Assistant Conversation API (`POST /api/conversation/process`,
+  long-lived token `HA_TOKEN`). On with `[home_assistant] enabled = true`.
+- More: [CONTROL.md](CONTROL.md).
 
-- Встроенная связка EchoMuse ↔ Home Assistant не трогается. `tools/mode.sh off` возвращает её целиком, без перезапуска.
-- `DOTVOICE_HA_TRIGGERS=button`: кнопка идёт в HA, голос — нашему ассистенту. Ход, который начал сам HA (`start_conversation`), всегда идёт в HA.
-- Для `openai_realtime` и `pipeline` есть инструмент `home_assistant`: модель передаёт команду в HA Conversation API (`POST /api/conversation/process`, long-lived token). Включается `[home_assistant] enabled = true`.
+## Engines on the page
 
-## Связки на странице (вкладка «Голос и модели»)
+- The Engines tab keeps a library of setups and picks the main one and a fallback. A
+  setup is either a whole voice engine (ChatGPT Voice, ChatGPT Dot, OpenAI Realtime,
+  Gemini Live) or a chain: speech-to-text → model → voice, each with its own service,
+  model, voice and search.
+- They are stored in `state_dir/bundles.json` and take the place of `engine` and
+  `fallback` from the config. "Back to the config" deletes the file.
+- Addresses, key names and the voice command are set only in the config. Keys show as
+  "key X is set / missing"; their values never reach the page.
+- The fallback takes over by itself: an error before the call is ready, a missing key,
+  a provider limit (429, quota) or the spending limit; for a chain also a failed first
+  turn or two in a row. The page shows who answers and why it switched.
+- Check tries the unsaved form: a chain speaks a phrase, recognises it, the model
+  answers and the answer plays in the browser; a voice engine connects and hangs up.
+  Save works from the next conversation, without a restart.
+- API: `GET/POST/DELETE /api/bundles`, `POST /api/bundles/check`.
 
-- Две связки: основная и запасная. Связка — «голос целиком» (ChatGPT Voice, ChatGPT Dot, OpenAI Realtime, Gemini Live) или «сборка»: распознавание → модель → озвучка, у каждой части свой сервис, модель, голос, поиск.
-- Хранятся в `state_dir/bundles.json` и заменяют `engine` и `fallback` из toml. Без файла основная = `engine`, запасная = первый `fallback`. «Вернуть как в конфиге» удаляет файл.
-- Со страницы нельзя задать адрес, имя ключа и команду озвучки: только в toml. `local` (LLM) и `command` (TTS) доступны, если заданы в toml. Ключи показываются как «есть / нет ключа X», значение не уходит на страницу.
-- Запасная включается сама: ошибка до готовности, нет ключа, лимит провайдера (429, quota) или лимит трат, у сборки — первый ход не удался или два подряд. Статус на странице: кто отвечает и почему переключилась.
-- «Проверить» проверяет несохранённую форму: у сборки фраза озвучивается, распознаётся, модель отвечает, ответ играет в браузере; у «голоса целиком» — подключение и отключение. «Сохранить» действует со следующего разговора, без перезапуска.
-- API: `GET/POST/DELETE /api/bundles`, `POST /api/bundles/check`, `GET /api/voices/elevenlabs`.
+## Fallbacks, routes, spending limit
 
-## Запасные движки, маршруты, лимит трат
+- `fallback = ["openai_realtime", "pipeline"]`: if the main engine doesn't come up
+  (error before ready, 401/403, an expired session), the speaker says the main
+  assistant is unavailable and the call goes to the next one. A failed engine is tried
+  last for `fallback_cooldown_s` seconds. A phone notification goes out too
+  (`[notify]`).
+- `[routes]`: the action button, the wake word model and the speaker (`device_id`) can
+  each go to their own engine. EchoMuse runs one wake word model per speaker, so
+  `wake` routes tell speakers apart, not words on one speaker.
+- `[budget]`: spending counted by the prices in the config (speech-to-text per minute,
+  LLM per token, text-to-speech per character, realtime per minute). Over the daily or
+  monthly limit, paid engines are skipped and free ones (mock, local, Gemini at price
+  0) still answer; with none, the speaker says so.
 
-- `fallback = ["openai_realtime", "pipeline"]`: основной не поднялся (ошибка до готовности, 401/403, истекла сессия) — колонка говорит «основной ассистент недоступен, отвечает запасной», звонок идёт в следующий. Упавший движок `fallback_cooldown_s` секунд пробуется последним. На телефон — оповещение (`[notify]`).
-- `[routes]`: кнопка, wake word (по имени модели `owwModel`) и колонка — каждый на свой движок. Несколько слов на одной Echo EchoMuse не умеет (одна модель на колонку), см. ROADMAP K6.
-- `[budget]`: счёт трат по ценам из конфига (STT за минуту, LLM за токены, TTS за символы, realtime за минуту). Лимит дня или месяца превышен — платные движки пропускаются, бесплатные (mock, локальные, gemini при цене 0) работают; без бесплатных колонка говорит об отказе.
+## Sources (December 2026)
 
-## Почему нет других подписок
-
-- Gemini: неофициального голосового клиента по подписке нет. Официальный Gemini Live API — по ключу (`gemini_live`).
-- Claude: голоса по подписке вне приложения нет. Claude по API-ключу — в `pipeline` (`provider = "anthropic"`).
-
-## Источники (2026-12-02)
-
-- OpenAI Realtime: https://developers.openai.com/api/docs/guides/realtime-conversations и https://developers.openai.com/api/docs/guides/realtime-websocket
-- OpenRouter STT: https://openrouter.ai/docs/guides/overview/multimodal/stt
-- OpenRouter TTS: https://openrouter.ai/docs/guides/overview/multimodal/tts
-- ElevenLabs TTS stream: https://elevenlabs.io/docs/api-reference/text-to-speech/stream
-- ElevenLabs v4 и модели: https://elevenlabs.io/v4 , https://elevenlabs.io/docs/overview/models.md , https://elevenlabs.io/docs/overview/capabilities/text-to-speech/eleven-v4
-- Теги ElevenLabs: https://elevenlabs.io/docs/help-center/product/core-capabilities/text-to-speech/how-do-audio-tags-work-with-eleven-v3-and-v4
+- OpenAI Realtime: https://developers.openai.com/api/docs/guides/realtime-conversations ,
+  https://developers.openai.com/api/docs/guides/realtime-websocket
+- Realtime has no built-in web search: https://developers.openai.com/api/docs/guides/realtime-mcp.md
+- Gemini Live API: https://ai.google.dev/gemini-api/docs/live ; thinking and tools:
+  https://ai.google.dev/gemini-api/docs/live-api/thinking ,
+  https://ai.google.dev/gemini-api/docs/live-api/tools ; voices:
+  https://ai.google.dev/api/voices ; prices: https://ai.google.dev/gemini-api/docs/pricing
+- Gemini 4 Live: https://aistudio.google.com/docs/models/gemini-4-live
+- OpenRouter speech-to-text and text-to-speech:
+  https://openrouter.ai/docs/guides/overview/multimodal/stt ,
+  https://openrouter.ai/docs/guides/overview/multimodal/tts ; web search:
+  https://openrouter.ai/docs/guides/features/server-tools/web-search
+- ElevenLabs: https://elevenlabs.io/docs/api-reference/text-to-speech/stream ,
+  https://elevenlabs.io/docs/overview/models.md ; audio tags:
+  https://elevenlabs.io/docs/help-center/product/core-capabilities/text-to-speech/how-do-audio-tags-work-with-eleven-v3-and-v4
 - Claude web search: https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool
-- OpenRouter поиск: https://openrouter.ai/docs/guides/features/server-tools/web-search и https://openrouter.ai/docs/guides/features/server-tools/overview.md
-- Gemini Live tools: https://aistudio.google.com/docs/live-api/tools.md
-- Realtime + MCP (нет web_search): https://developers.openai.com/api/docs/guides/realtime-mcp.md ; форум: https://community.openai.com/t/does-the-built-in-web-search-tool-work-with-realtime-speech-api/1361699
-- ChatGPT voice search (2024-12-16): https://searchenginejournal.com/chatgpt-update-free-web-search-new-voice-maps-features/535481
-- Exa: https://exa.ai/docs/reference/answer.md , https://exa.ai/docs/reference/pricing.md ; Brave: https://api-dashboard.search.brave.com/app/documentation/web-search
-- agent-bridge: https://github.com/RakhimovY/agent-bridge (`7f05622`)
-- codex-voice (GPT-Live): https://github.com/dmmeteo/codex-voice
-- EchoMuse: https://github.com/wilbowes/EchoMuse (`bf38d85`)
-- Gemini Live API: https://ai.google.dev/gemini-api/docs/live ; размышления и неблокирующие инструменты: https://ai.google.dev/gemini-api/docs/live-api/thinking , https://ai.google.dev/gemini-api/docs/live-api/tools ; голоса: https://ai.google.dev/api/voices ; цены: https://ai.google.dev/gemini-api/docs/pricing
-- Gemini 4 Live: https://aistudio.google.com/docs/models/gemini-4-live ; https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-4-live-gemini-4-live-translate/ ; карточка модели: https://deepmind.google/models/model-cards/gemini-4-audio ; SKU: https://www.testingcatalog.com (2026-12-02)
-- Piper (piper1-gpl) HTTP: https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/API_HTTP.md
-- ntfy: https://docs.ntfy.sh/publish/ ; Pushover: https://pushover.net/api
+- Exa: https://exa.ai/docs/reference/answer.md ; Brave: https://api-dashboard.search.brave.com/app/documentation/web-search
+- Piper HTTP: https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/API_HTTP.md
+- EchoMuse: https://github.com/wilbowes/EchoMuse

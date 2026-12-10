@@ -704,7 +704,7 @@ fn ranges(
 }
 
 fn mb(kb: u32) -> String {
-    format!("{} МБ", (kb as f64 / 1024.0).round() as u64)
+    crate::tr!("{} МБ", "{} MB", (kb as f64 / 1024.0).round() as u64)
 }
 
 /// Найти аномалии в истории. mem_total — КБ, disk_total — МБ.
@@ -739,13 +739,21 @@ pub fn detect(
         }),
         &|p| {
             let m = p.iter().map(|x| x.pcpu_max).max().unwrap_or(0);
-            format!("dotvoice долго грузит процессор, до {m} %")
+            crate::tr!(
+                "dotvoice долго грузит процессор, до {m} %",
+                "dotvoice keeps the CPU busy for a long time, up to {m} %"
+            )
         },
     );
     add(
         "cpu",
         ranges(s, now, 600, |p| (p.cpu >= 90).then_some("warn")),
-        &|_| "Процессор колонки загружен почти полностью".into(),
+        &|_| {
+            crate::tr!(
+                "Процессор колонки загружен почти полностью",
+                "The speaker's CPU is almost fully loaded"
+            )
+        },
     );
     if mem_total > 0 {
         add(
@@ -763,7 +771,7 @@ pub fn detect(
             }),
             &|p| {
                 let m = p.iter().map(|x| x.avail).min().unwrap_or(0);
-                format!("Мало свободной памяти: {}", mb(m))
+                crate::tr!("Мало свободной памяти: {}", "Low free memory: {}", mb(m))
             },
         );
     }
@@ -782,8 +790,9 @@ pub fn detect(
                 }
             }),
             &|p| {
-                format!(
+                crate::tr!(
                     "Мало места на диске: {} МБ",
+                    "Low disk space: {} MB",
                     p.last().map(|x| x.disk).unwrap_or(0)
                 )
             },
@@ -799,15 +808,20 @@ pub fn detect(
         }),
         &|p| {
             let m = p.iter().map(|x| x.temp).max().unwrap_or(0);
-            format!("Процессор горячий: до {:.0} °C", m as f64 / 10.0)
+            crate::tr!(
+                "Процессор горячий: до {:.0} °C",
+                "The CPU is hot: up to {:.0} °C",
+                m as f64 / 10.0
+            )
         },
     );
     add(
         "rss_high",
         ranges(s, now, 60, |p| (p.rss >= 100 * 1024).then_some("warn")),
         &|p| {
-            format!(
+            crate::tr!(
                 "dotvoice занимает много памяти: до {}",
+                "dotvoice uses a lot of memory: up to {}",
                 mb(p.iter().map(|x| x.rss).max().unwrap_or(0))
             )
         },
@@ -844,8 +858,9 @@ pub fn detect(
                 level,
                 from: first.t,
                 to: None,
-                text: format!(
+                text: crate::tr!(
                     "Память dotvoice растёт: {} → {} за {:.0} ч (возможна утечка)",
+                    "dotvoice memory is growing: {} → {} in {:.0} h (possible leak)",
                     mb(a),
                     mb(b),
                     h
@@ -856,9 +871,24 @@ pub fn detect(
     // Запуски.
     for (i, st) in starts.iter().enumerate() {
         let (kind, level, text) = match st.kind.as_str() {
-            "crash" => ("crash", "warn", "dotvoice упал и запущен заново"),
-            "reboot" => ("reboot", "warn", "Колонка перезагрузилась"),
-            "restart" => ("restart", "info", "dotvoice перезапущен"),
+            "crash" => (
+                "crash",
+                "warn",
+                crate::tr!(
+                    "dotvoice упал и запущен заново",
+                    "dotvoice crashed and was started again"
+                ),
+            ),
+            "reboot" => (
+                "reboot",
+                "warn",
+                crate::tr!("Колонка перезагрузилась", "The speaker rebooted"),
+            ),
+            "restart" => (
+                "restart",
+                "info",
+                crate::tr!("dotvoice перезапущен", "dotvoice restarted"),
+            ),
             _ => continue,
         };
         out.push(Anomaly {
@@ -880,7 +910,10 @@ pub fn detect(
                     level: "bad",
                     from: st.t,
                     to: Some(st.t),
-                    text: "dotvoice падает раз за разом: 3 падения за час".into(),
+                    text: crate::tr!(
+                        "dotvoice падает раз за разом: 3 падения за час",
+                        "dotvoice keeps crashing: 3 crashes in an hour"
+                    ),
                 });
             }
         }

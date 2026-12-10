@@ -89,10 +89,14 @@ impl SpotifyClient {
         let rtok = secret_opt(&cfg.refresh_token_env);
         let (Some(client_id), Some(client_secret), Some(refresh_token)) = (cid, csec, rtok) else {
             tracing::warn!(
-                "Spotify Web API: не заданы {}, {} или {} — голосовое управление выключено, приёмник с телефона работает",
-                cfg.client_id_env,
-                cfg.client_secret_env,
-                cfg.refresh_token_env
+                "{}",
+                crate::tr!(
+                    "Spotify Web API: не заданы {}, {} или {} — голосовое управление выключено, приёмник с телефона работает",
+                    "Spotify Web API: {}, {} or {} is not set — voice control is off, the receiver for the phone works",
+                    cfg.client_id_env,
+                    cfg.client_secret_env,
+                    cfg.refresh_token_env
+                )
             );
             return Ok(None);
         };
@@ -186,7 +190,12 @@ impl SpotifyClient {
             .get("access_token")
             .and_then(|x| x.as_str())
             .filter(|x| !x.is_empty())
-            .ok_or_else(|| anyhow!("spotify token: нет access_token"))?
+            .ok_or_else(|| {
+                anyhow!(crate::tr!(
+                    "spotify token: нет access_token",
+                    "spotify token: no access_token"
+                ))
+            })?
             .to_string();
         let expires_in = v.get("expires_in").and_then(|x| x.as_u64()).unwrap_or(3600);
         // Обновляем заранее (за 60 с до истечения); для коротких TTL в тестах — половина.
@@ -239,7 +248,13 @@ impl SpotifyClient {
             .send_once(method.clone(), path, query, body, &tok)
             .await?;
         if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
-            tracing::info!("Spotify: access token истёк (401), обновляю");
+            tracing::info!(
+                "{}",
+                crate::tr!(
+                    "Spotify: access token истёк (401), обновляю",
+                    "Spotify: access token expired (401), refreshing"
+                )
+            );
             let tok = self.access_token(true).await?;
             return self.send_once(method, path, query, body, &tok).await;
         }
@@ -319,7 +334,7 @@ impl SpotifyClient {
             || !matches!(kind, "track" | "album" | "artist" | "playlist")
             || !id_ok
         {
-            bail!("неверный uri Spotify");
+            bail!(crate::trs!("неверный uri Spotify", "invalid Spotify uri"));
         }
         let Some(device_id) = self.find_device_or_restart().await? else {
             return Ok(PlayOutcome::Unavailable);
@@ -423,7 +438,11 @@ impl SpotifyClient {
         }
         tracing::warn!(
             name = %self.device_name,
-            "Spotify: устройство не найдено в /me/player/devices — перезапускаю приёмник"
+            "{}",
+            crate::tr!(
+                "Spotify: устройство не найдено в /me/player/devices — перезапускаю приёмник",
+                "Spotify: device not found in /me/player/devices — restarting the receiver"
+            )
         );
         self.ctrl.restart.notify_one();
         tokio::time::sleep(self.retry_delay).await;
@@ -918,7 +937,14 @@ pub async fn run(cfg: SpotifySection, media: Arc<Media>, ctrl: SpotifyControl) -
                         iptables_tcp_bg(prev, false);
                     }
                     iptables_tcp_bg(port, true);
-                    tracing::info!(port, "Spotify: ZeroConf TCP-порт открыт");
+                    tracing::info!(
+                        port,
+                        "{}",
+                        crate::tr!(
+                            "Spotify: ZeroConf TCP-порт открыт",
+                            "Spotify: ZeroConf TCP port open"
+                        )
+                    );
                 } else if line.contains("ERROR") || line.contains("Error") {
                     tracing::warn!("Spotify: {line}");
                 } else {

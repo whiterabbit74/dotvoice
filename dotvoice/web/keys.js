@@ -16,18 +16,18 @@ async function kapi(method, path, body) {
   try {
     r = await fetch(path, opt);
   } catch (e) {
-    throw new Error("нет связи с колонкой");
+    throw new Error($t("нет связи с колонкой"));
   }
   if (r.status === 401) {
-    showLogin("Неверный токен");
-    throw new Error("неверный токен");
+    showLogin($t("Неверный токен"));
+    throw new Error($t("неверный токен"));
   }
   const data = await r.json().catch(() => ({}));
   if (r.status === 403 && data.code === "password") {
-    keysLock(K.pw ? "Неверный пароль" : "");
-    throw new Error(data.error || "нужен пароль");
+    keysLock(K.pw ? $t("Неверный пароль") : "");
+    throw new Error(data.error || $t("нужен пароль"));
   }
-  if (!r.ok) throw new Error(data.error || "ошибка " + r.status);
+  if (!r.ok) throw new Error(data.error || $t("ошибка ") + r.status);
   return data;
 }
 
@@ -43,26 +43,26 @@ function keysLock(msg) {
 
 function kWhen(unix) {
   const d = new Date(unix * 1000);
-  return d.toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleString(LOC, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
 function kNum(n, frac) {
-  return Number(n).toLocaleString("ru-RU", { maximumFractionDigits: frac, minimumFractionDigits: 0 });
+  return Number(n).toLocaleString(LOC, { maximumFractionDigits: frac, minimumFractionDigits: 0 });
 }
 
 function kQuota(q) {
   if (!q) return "";
   if (q.unit === "chars") {
     let s = q.remaining != null && q.limit != null
-      ? "Осталось " + kNum(q.remaining, 0) + " из " + kNum(q.limit, 0) + " символов"
+      ? $t("Осталось ") + kNum(q.remaining, 0) + $t(" из ") + kNum(q.limit, 0) + $t(" символов")
       : "";
-    if (q.reset) s += (s ? " · " : "") + "сброс " + new Date(q.reset * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
-    if (q.tier) s += " · тариф " + q.tier;
+    if (q.reset) s += (s ? " · " : "") + $t("сброс ") + new Date(q.reset * 1000).toLocaleDateString(LOC, { day: "numeric", month: "long" });
+    if (q.tier) s += $t(" · тариф ") + q.tier;
     return s;
   }
   if (q.unit === "usd") {
-    if (q.remaining != null && q.limit != null) return "Остаток $" + kNum(q.remaining, 2) + " из $" + kNum(q.limit, 2);
-    if (q.used != null) return "Потрачено $" + kNum(q.used, 2);
+    if (q.remaining != null && q.limit != null) return $t("Остаток $") + kNum(q.remaining, 2) + $t(" из $") + kNum(q.limit, 2);
+    if (q.used != null) return $t("Потрачено $") + kNum(q.used, 2);
   }
   return "";
 }
@@ -71,7 +71,7 @@ function keyStatus(k) {
   if (!k.set) return "";
   const parts = [];
   if (k.last4) parts.push("…" + k.last4);
-  parts.push(k.changed ? "заменён " + kWhen(k.changed) : "задан не со страницы");
+  parts.push(k.changed ? $t("заменён ") + kWhen(k.changed) : $t("задан не со страницы"));
   return parts.join(" · ");
 }
 
@@ -79,18 +79,24 @@ function renderKeys(list) {
   $("kRows").replaceChildren(...list.map(keyRow));
 }
 
+// Подписи ключей приходят с колонки по-русски; MCP-токен несёт имя сервера.
+function keyTitle(s) {
+  const m = /^MCP «(.*)»: токен$/.exec(s);
+  return m ? $t("MCP {name}: токен", { name: quo(m[1]) }) : $t(s);
+}
+
 function keyRow(k) {
   const row = el("div", undefined, "set-row wide k-row");
   row.dataset.env = k.env;
   const head = el("div", undefined, "k-head");
   const t = el("div", undefined, "set-text");
-  const title = el("div", k.title, "set-title");
-  const st = el("span", k.set ? "задан" : "нет", "badge " + (k.set ? "ok" : ""));
+  const title = el("div", keyTitle(k.title), "set-title");
+  const st = el("span", k.set ? $t("задан") : $t("не задан"), "badge " + (k.set ? "ok" : ""));
   title.append(" ", st);
-  t.append(title, el("div", k.hint, "set-sub"));
+  t.append(title, el("div", $t(k.hint), "set-sub"));
   if (k.set) t.append(el("div", keyStatus(k), "set-sub k-state"));
   const btns = el("div", undefined, "k-btns");
-  const edit = el("button", k.set ? "Заменить" : "Задать", "secondary");
+  const edit = el("button", k.set ? $t("Заменить") : $t("Задать"), "secondary");
   edit.type = "button";
   edit.onclick = () => {
     K.open = K.open === k.env ? null : k.env;
@@ -98,21 +104,21 @@ function keyRow(k) {
   };
   btns.append(edit);
   if (k.check && k.set) {
-    const c = el("button", "Проверить", "secondary");
+    const c = el("button", $t("Проверить"), "secondary");
     c.type = "button";
     c.onclick = () => kCheck(k.env, undefined, c);
     btns.append(c);
   }
   if (k.prev) {
-    const rb = el("button", "Откатить", "secondary");
+    const rb = el("button", $t("Откатить"), "secondary");
     rb.type = "button";
-    rb.title = "Вернуть прежнее значение";
+    rb.title = $t("Вернуть прежнее значение");
     rb.onclick = () =>
-      confirm("Вернуть прежнее значение «" + k.title + "»? Текущее можно будет вернуть так же.") &&
+      confirm($t("Вернуть прежнее значение «") + keyTitle(k.title) + $t("»? Текущее можно будет вернуть так же.")) &&
       act(async () => {
         const d = await kapi("POST", "api/keys/rollback", { env: k.env });
         delete K.results[k.env];
-        kAfterSave(k, d, "Прежнее значение возвращено");
+        kAfterSave(k, d, $t("Прежнее значение возвращено"));
       });
     btns.append(rb);
   }
@@ -136,7 +142,7 @@ function kEditForm(k) {
   const f = el("form", undefined, "k-edit");
   f.autocomplete = "off";
   const id = "kIn-" + k.env;
-  const lbl = el("label", "Новое значение", "lbl");
+  const lbl = el("label", $t("Новое значение"), "lbl");
   lbl.htmlFor = id;
   const inp = el("input");
   inp.type = "password";
@@ -151,26 +157,26 @@ function kEditForm(k) {
   const cb = el("input");
   cb.type = "checkbox";
   cb.onchange = () => (inp.type = cb.checked ? "text" : "password");
-  show.append(cb, el("span", "Показать"));
+  show.append(cb, el("span", $t("Показать")));
   const actions = el("div", undefined, "actions");
-  const save = el("button", "Сохранить");
+  const save = el("button", $t("Сохранить"));
   save.type = "submit";
   actions.append(save);
   if (k.check) {
-    const c = el("button", "Проверить без сохранения", "secondary");
+    const c = el("button", $t("Проверить без сохранения"), "secondary");
     c.type = "button";
     c.onclick = () => inp.value.trim() && kCheck(k.env, inp.value.trim(), c);
     actions.append(c);
   }
-  const cancel = el("button", "Отмена", "secondary");
+  const cancel = el("button", $t("Отмена"), "secondary");
   cancel.type = "button";
   cancel.onclick = () => {
     K.open = null;
     loadKeys(true);
   };
   actions.append(cancel);
-  const note = k.apply === "restart" ? "Применится после перезапуска dotvoice." : "Применится сразу, без перезапуска.";
-  f.append(el("div", undefined, "field"), actions, el("p", note + " Прежнее значение сохранится для отката.", "hint"));
+  const note = k.apply === "restart" ? $t("Применится после перезапуска dotvoice.") : $t("Применится сразу, без перезапуска.");
+  f.append(el("div", undefined, "field"), actions, el("p", note + $t(" Прежнее значение сохранится для отката."), "hint"));
   f.firstChild.append(lbl, inp, show);
   f.onsubmit = (e) => {
     e.preventDefault();
@@ -185,7 +191,7 @@ function kEditForm(k) {
         K.pw = value;
         sessionStorage.setItem(KPW, value);
       }
-      kAfterSave(k, d, "Сохранено");
+      kAfterSave(k, d, $t("Сохранено"));
     });
   };
   setTimeout(() => inp.focus(), 0);
@@ -195,7 +201,7 @@ function kEditForm(k) {
 function kAfterSave(k, d, msg) {
   if (d.restart) {
     $("kRestart").hidden = false;
-    toast(msg + ". Нужен перезапуск dotvoice");
+    toast(msg + $t(". Нужен перезапуск dotvoice"));
   } else toast(msg);
   loadKeys(true);
 }
@@ -203,7 +209,7 @@ function kAfterSave(k, d, msg) {
 async function kCheck(env, value, btn) {
   btn.disabled = true;
   const old = btn.textContent;
-  btn.textContent = "Проверяю…";
+  btn.textContent = $t("Проверяю…");
   try {
     const r = await kapi("POST", "api/keys/check", value === undefined ? { env } : { env, value });
     K.results[env] = r;

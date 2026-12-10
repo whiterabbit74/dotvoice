@@ -7,25 +7,25 @@
 const VOICE = {
   chatgpt: {
     name: "ChatGPT Voice",
-    sub: "По подписке ChatGPT. Ищет в интернете сам.",
+    sub: $t("По подписке ChatGPT. Ищет в интернете сам."),
     search: "self",
   },
   chatgpt_dot: {
     name: "ChatGPT Dot",
-    sub: "По подписке ChatGPT, режим Dot. Ищет сам.",
+    sub: $t("По подписке ChatGPT, режим Dot. Ищет сам."),
     search: "self",
   },
   openai_realtime: {
     name: "OpenAI Realtime",
-    sub: "По ключу OpenAI, оплата за минуты разговора.",
+    sub: $t("По ключу OpenAI, оплата за минуты разговора."),
     hasModels: true,
     search: "tool",
   },
   gemini_live: {
     name: "Gemini Live",
-    sub: "По ключу Google AI Studio. Поиск Google.",
+    sub: $t("По ключу Google AI Studio. Поиск Google."),
     hasModels: true,
-    modelHint: "auto — самая новая Live-модель вашего ключа.",
+    modelHint: $t("auto — самая новая Live-модель вашего ключа."),
     search: "google",
   },
 };
@@ -40,23 +40,23 @@ const LLM = {
   anthropic: { name: "Claude (Anthropic)", search: "self" },
   openai: { name: "OpenAI", search: "tool" },
   openrouter: { name: "OpenRouter", search: "self" },
-  local: { name: "Своя модель (из dotvoice.toml)", search: "tool", tomlOnly: true },
+  local: { name: $t("Своя модель (из dotvoice.toml)"), search: "tool", tomlOnly: true },
 };
 
 const TTS = {
-  elevenlabs: { name: "ElevenLabs", voiceHint: "ID голоса из библиотеки ElevenLabs" },
+  elevenlabs: { name: "ElevenLabs", voiceHint: $t("ID голоса из библиотеки ElevenLabs") },
   openai: { name: "OpenAI" },
   openrouter: { name: "OpenRouter" },
-  piper: { name: "Piper (локально)", voiceHint: "голос Piper, например ru_RU-irina-medium" },
-  command: { name: "Своя программа (из dotvoice.toml)", tomlOnly: true },
+  piper: { name: $t("Piper (локально)"), voiceHint: $t("голос Piper, например ru_RU-irina-medium") },
+  command: { name: $t("Своя программа (из dotvoice.toml)"), tomlOnly: true },
 };
 
-const PART = { stt: "Распознавание", llm: "Модель", tts: "Озвучка", search: "Поиск", voice: "Голос" };
-const ROLE = { primary: "Основная", backup: "Запасная" };
+const PART = { stt: $t("Распознавание"), llm: $t("Модель"), tts: $t("Озвучка"), search: $t("Поиск"), voice: $t("Голос") };
+const ROLE = { primary: $t("Основная"), backup: $t("Запасная") };
 
 function engineName(k) {
-  if (k === "pipeline") return "Сборка: распознавание → модель → озвучка";
-  if (k === "mock") return "Проверка звука (без сети)";
+  if (k === "pipeline") return $t("Сборка: распознавание → модель → озвучка");
+  if (k === "mock") return $t("Проверка звука (без сети)");
   return (VOICE[k] && VOICE[k].name) || k;
 }
 
@@ -109,7 +109,8 @@ async function playVoicePreview(opts, btn) {
         Authorization: "Bearer " + token,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(opts),
+      // Своего текста нет: по-английски колонка читает английскую фразу, по-русски — свою.
+      body: JSON.stringify(opts.text || LANG === "ru" ? opts : { ...opts, text: "Hi! I'm your voice assistant. This is how I'll sound." }),
     });
     if (!r.ok) {
       let msg = "HTTP " + r.status;
@@ -125,16 +126,16 @@ async function playVoicePreview(opts, btn) {
     const a = new Audio(url);
     a._url = url;
     V.previewAudio = a;
-    if (btn) btn.textContent = btn.dataset.idleText.length > 2 ? "⏹ Остановить" : "⏹";
+    if (btn) btn.textContent = btn.dataset.idleText.length > 2 ? $t("⏹ Остановить") : "⏹";
     a.onended = () => stopPreview();
     a.onerror = () => {
       stopPreview();
-      toast("Не удалось воспроизвести образец");
+      toast($t("Не удалось воспроизвести образец"));
     };
     await a.play();
   } catch (e) {
     stopPreview();
-    toast(e.message || "Ошибка прослушивания");
+    toast(e.message || $t("Ошибка прослушивания"));
   }
 }
 
@@ -148,39 +149,39 @@ function renderVoiceStatus(st) {
   const p = st.primary || {};
   const b = st.backup;
   let dot = "ok";
-  let title = "Отвечает основная";
+  let title = $t("Отвечает основная");
   let sub = p.engine ? engineName(p.engine) : "";
   const nm = (role) => {
     const l = V.data && V.data.library;
     const it = l && l.items.find((x) => x.id === (role === "primary" ? l.primary : l.backup));
-    return it ? "«" + it.name + "»" : "";
+    return it ? quo(it.name) : "";
   };
   if (st.active === "primary" && nm("primary")) {
-    title = "Отвечает основная " + nm("primary");
+    title = $t("Отвечает основная {name}", { name: nm("primary") });
   }
   if (st.active === "manual") {
     dot = "warn";
-    title = "Выбрано вручную";
+    title = $t("Выбрано вручную");
     sub = engineName(st.manual);
   } else if (st.active === "backup") {
     dot = "warn";
-    title = "Отвечает запасная " + nm("backup");
-    sub = "Основная: " + (p.reason || "недоступна") + (p.retry_at ? ". Попробую её снова в " + fmtTime(p.retry_at) : "");
+    title = $t("Отвечает запасная ") + nm("backup");
+    sub = $t("Основная: ") + (p.reason || $t("недоступна")) + (p.retry_at ? $t(". Попробую её снова в ") + fmtTime(p.retry_at) : "");
   } else if (st.active === "none") {
     dot = "bad";
-    title = "Ни одна связка не готова";
-    sub = "Основная: " + (p.reason || "недоступна") + (b ? "; запасная: " + (b.reason || "недоступна") : "; запасной нет");
+    title = $t("Ни одна связка не готова");
+    sub = $t("Основная: ") + (p.reason || $t("недоступна")) + (b ? $t("; запасная: ") + (b.reason || $t("недоступна")) : $t("; запасной нет"));
   }
   $("vDot").className = "dot " + dot;
   $("vTitle").textContent = title;
   $("vSub").textContent = sub;
   const sw = st.last_switch;
   $("vSwitch").hidden = !sw;
-  if (sw) $("vSwitch").textContent = "Последнее переключение в " + fmtTime(sw.at) + ": " + sw.from + " → " + sw.to + ", причина: " + sw.reason + ".";
+  if (sw) $("vSwitch").textContent = $t("Последнее переключение в ") + fmtTime(sw.at) + ": " + sw.from + " → " + sw.to + $t(", причина: ") + sw.reason + ".";
   if (st.cooldown_s) {
     $("vRules").textContent =
-      "Основная не подключилась, первый ответ не удался, нет ключа, кончился лимит у провайдера или лимит трат. Основную пробую снова через " +
-      Math.round(st.cooldown_s / 60) + " мин.";
+      $t("Основная не подключилась, первый ответ не удался, нет ключа, кончился лимит у провайдера или лимит трат. Основную пробую снова через ") +
+      Math.round(st.cooldown_s / 60) + $t(" мин.");
   }
   // Главная: карточка только когда что-то не так. Верхняя полоса: коротко.
   $("nowShort").hidden = dot === "ok";
@@ -189,10 +190,10 @@ function renderVoiceStatus(st) {
   $("nowShortText").textContent = sub;
   const chip = $("tbBundle");
   const short = {
-    primary: nm("primary") ? "Связка " + nm("primary") : "Основная связка",
-    backup: "Запасная " + nm("backup"),
-    manual: "Вручную: " + engineName(st.manual),
-    none: "Связки не готовы",
+    primary: nm("primary") ? $t("Связка ") + nm("primary") : $t("Основная связка"),
+    backup: $t("Запасная ") + nm("backup"),
+    manual: $t("Вручную: ") + engineName(st.manual),
+    none: $t("Связки не готовы"),
   }[st.active] || title;
   chip.hidden = false;
   chip.replaceChildren(el("span", undefined, "dot " + dot), el("span", short));
@@ -233,7 +234,7 @@ function startEdit(id, copyFrom) {
   const base = src || itemById(lib().primary) || lib().items[0];
   V.draft = clone(base.bundle);
   if (id === "new" && !copyFrom) V.draft.engine = "pipeline";
-  V.draftName = id === "new" ? (copyFrom ? src.name + " (копия)" : "") : src.name;
+  V.draftName = id === "new" ? (copyFrom ? src.name + $t(" (копия)") : "") : src.name;
   V.initialDraft = draftKey();
   prefetchDraftLists();
   renderBundles();
@@ -278,8 +279,8 @@ async function loadVoicesFor(part, provider, model, search, force) {
     V.voicesMap[baseKey] = {
       loading: false,
       loaded: true,
-      voices: res.voices || [],
-      note: res.note || null,
+      voices: $tItems(res.voices || []),
+      note: res.note ? $t(res.note) : null,
       error: res.error || null,
     };
   } catch (e) {
@@ -326,7 +327,7 @@ function voicePicker(id, part, provider, model, value, onChange, fallbackHint, g
     loading: !!(st && st.loading),
     error: (st && st.error) || null,
     sourceNote: (st && st.note) || null,
-    emptyManualHint: fallbackHint || "ID голоса",
+    emptyManualHint: fallbackHint || $t("ID голоса"),
     onOpen: () => loadVoicesFor(part, provider, model),
     onRetry: () => loadVoicesFor(part, provider, model, "", true),
     onSearch: provider === "elevenlabs" ? (q) => loadVoicesFor(part, provider, model, q, true) : null,
@@ -340,18 +341,18 @@ function voicePicker(id, part, provider, model, value, onChange, fallbackHint, g
   wrap.append(pk);
   if (canPreview) {
     const bar = el("div", undefined, "voice-preview-row");
-    const playBtn = el("button", "▶ Прослушать", "secondary pk-play-inline");
+    const playBtn = el("button", $t("▶ Прослушать"), "secondary pk-play-inline");
     playBtn.type = "button";
     playBtn.onclick = () => playVoicePreview(makeReq(curVal, null), playBtn);
-    const customLink = el("button", "Свой текст…", "ghost");
+    const customLink = el("button", $t("Свой текст…"), "ghost");
     customLink.type = "button";
     const customBox = el("div", undefined, "inline");
     customBox.hidden = true;
     const customInp = el("input");
     customInp.type = "text";
     customInp.maxLength = 200;
-    customInp.placeholder = "Фраза для прослушивания (до 200 символов)";
-    const customGo = el("button", "Прослушать", "secondary");
+    customInp.placeholder = $t("Фраза для прослушивания (до 200 символов)");
+    const customGo = el("button", $t("Прослушать"), "secondary");
     customGo.type = "button";
     customGo.onclick = () => playVoicePreview(makeReq(curVal, customInp.value.trim()), customGo);
     customBox.append(customInp, customGo);
@@ -362,7 +363,7 @@ function voicePicker(id, part, provider, model, value, onChange, fallbackHint, g
     bar.append(playBtn, customLink);
     wrap.append(bar, customBox);
   }
-  const f = field("Голос", wrap, (st && st.note) || fallbackHint || "");
+  const f = field($t("Голос"), wrap, (st && st.note) || fallbackHint || "");
   const hintEl = f.querySelector(".hint:not(.warnline)");
   V.voicePickers[part + ":" + provider] = { pk, hintEl };
   if (!st) loadVoicesFor(part, provider, model);
@@ -392,7 +393,7 @@ async function loadModels(part, provider, force) {
     V.models[k] = {
       loading: false,
       loaded: true,
-      models: res.models || [],
+      models: $tItems(res.models || []),
       default: res.default || "",
       source: res.source || "builtin",
       error: res.error || null,
@@ -415,7 +416,7 @@ function syncModelPicker(k) {
     defaultName: defItem ? defItem.name : (st.default || null),
     loading: !!st.loading,
     error: st.error && !(st.models || []).length ? st.error : null,
-    sourceNote: st.source === "builtin" && st.error ? "Список из программы, ваш ключ не спрошен: " + st.error : null,
+    sourceNote: st.source === "builtin" && st.error ? $t("Список из программы, ваш ключ не спрошен: ") + st.error : null,
   });
 }
 
@@ -434,7 +435,7 @@ function modelPicker(id, part, provider, value, onChange) {
     defaultName: defItem ? defItem.name : defId,
     loading: !!(st && st.loading),
     error: st && st.error && !items.length ? st.error : null,
-    sourceNote: st && st.source === "builtin" && st.error ? "Список из программы, ваш ключ не спрошен: " + st.error : null,
+    sourceNote: st && st.source === "builtin" && st.error ? $t("Список из программы, ваш ключ не спрошен: ") + st.error : null,
     onOpen: () => loadModels(part, provider),
     onRetry: () => loadModels(part, provider, true),
     onChange,
@@ -487,7 +488,7 @@ async function saveLibrary(l, okText) {
 async function saveEdit() {
   const name = (V.draftName || "").trim();
   if (!name) {
-    toast("Дайте связке имя");
+    toast($t("Дайте связке имя"));
     const nm = document.getElementById("bundleName");
     if (nm) nm.focus();
     return;
@@ -500,7 +501,7 @@ async function saveEdit() {
     it.bundle = V.draft;
   }
   const inUse = V.edit !== "new" && roleOf(V.edit);
-  const saved = await saveLibrary(l, inUse ? "Сохранено. Действует со следующего разговора" : "Связка сохранена");
+  const saved = await saveLibrary(l, inUse ? $t("Сохранено. Действует со следующего разговора") : $t("Связка сохранена"));
   if (saved) {
     V.edit = null;
     V.draft = null;
@@ -519,27 +520,27 @@ async function setRole(role, id) {
     if (l.backup === id) l.backup = l.primary; // поменять местами
     l.primary = id;
   } else {
-    if (id && id === l.primary) return toast("Эта связка уже основная");
+    if (id && id === l.primary) return toast($t("Эта связка уже основная"));
     l.backup = id || null;
   }
   const it = id && itemById(id);
   await saveLibrary(
     l,
     role === "primary"
-      ? "Основная: " + it.name + ". Со следующего разговора"
+      ? $t("Основная: ") + it.name + $t(". Со следующего разговора")
       : id
-        ? "Запасная: " + it.name
-        : "Запасной нет"
+        ? $t("Запасная: ") + it.name
+        : $t("Запасной нет")
   );
 }
 
 async function removeItem(id) {
-  if (roleOf(id)) return toast("Связка назначена основной или запасной: сначала выберите другую");
+  if (roleOf(id)) return toast($t("Связка назначена основной или запасной: сначала выберите другую"));
   const it = itemById(id);
-  if (!confirm("Удалить связку «" + it.name + "»?")) return;
+  if (!confirm($t("Удалить связку «") + it.name + QR + "?")) return;
   const l = clone(lib());
   l.items = l.items.filter((x) => x.id !== id);
-  await saveLibrary(l, "Связка удалена");
+  await saveLibrary(l, $t("Связка удалена"));
 }
 
 async function runCheck(bundle) {
@@ -568,8 +569,8 @@ function renderBundles() {
 
   const parts = [rolesCard()];
   const head = el("div", undefined, "lib-head");
-  head.append(el("h2", "Мои связки"));
-  const add = el("button", "+ Новая связка", "ghost");
+  head.append(el("h2", $t("Мои связки")));
+  const add = el("button", $t("+ Новая связка"), "ghost");
   add.disabled = V.edit !== null || V.busy;
   add.onclick = () => startEdit("new");
   head.append(add);
@@ -578,7 +579,7 @@ function renderBundles() {
   const grid = el("div", undefined, "lib-grid");
   if (V.edit === "new") {
     const sec = el("section", undefined, "card bundle editing");
-    sec.append(el("h2", "Новая связка"), editor("new"));
+    sec.append(el("h2", $t("Новая связка")), editor("new"));
     grid.append(sec);
   }
   const order = (x) => (x.id === lib().primary ? 0 : x.id === lib().backup ? 1 : 2);
@@ -616,9 +617,9 @@ function rolesCard() {
   };
   const sel = (role) => {
     const s = el("select");
-    s.setAttribute("aria-label", ROLE[role] + " связка");
+    s.setAttribute("aria-label", ROLE[role] + $t(" связка"));
     if (role === "backup") {
-      const o = el("option", "Нет");
+      const o = el("option", $t("Нет"));
       o.value = "";
       s.append(o);
     }
@@ -634,11 +635,11 @@ function rolesCard() {
     return s;
   };
   sec.append(
-    row("Основная связка", "Отвечает на каждый разговор.", sel("primary")),
-    row("Запасная связка", "Включается, если основная не ответила: нет связи, нет ключа, кончился лимит.", sel("backup"))
+    row($t("Основная связка"), $t("Отвечает на каждый разговор."), sel("primary")),
+    row($t("Запасная связка"), $t("Включается, если основная не ответила: нет связи, нет ключа, кончился лимит."), sel("backup"))
   );
   if (!V.data.stored) {
-    sec.append(el("p", "Сейчас связки взяты из dotvoice.toml. Любое изменение здесь сохранит их на колонке.", "muted"));
+    sec.append(el("p", $t("Сейчас связки взяты из dotvoice.toml. Любое изменение здесь сохранит их на колонке."), "muted"));
   }
   return sec;
 }
@@ -649,9 +650,9 @@ function badges(it) {
   const out = [];
   if (role) out.push(el("span", ROLE[role].toLowerCase(), "badge role-" + role));
   const s = role ? st[role] : null;
-  if (role && st.active === role) out.push(el("span", "отвечает", "badge ok"));
-  else if (s && !s.ok) out.push(el("span", "недоступна", "badge bad"));
-  else if (!role && ((V.data.item_problems || {})[it.id] || []).length) out.push(el("span", "не готова", "badge bad"));
+  if (role && st.active === role) out.push(el("span", $t("отвечает"), "badge ok"));
+  else if (s && !s.ok) out.push(el("span", $t("недоступна"), "badge bad"));
+  else if (!role && ((V.data.item_problems || {})[it.id] || []).length) out.push(el("span", $t("не готова"), "badge bad"));
   return out;
 }
 
@@ -695,15 +696,15 @@ function card(it) {
     x.onclick = fn;
     act.append(x);
   };
-  btn("Изменить", "secondary", () => startEdit(it.id));
-  btn("Проверить", "secondary", () => {
+  btn($t("Изменить"), "secondary", () => startEdit(it.id));
+  btn($t("Проверить"), "secondary", () => {
     V.checkFor = it.id;
     runCheck(b);
   });
-  if (role !== "primary") btn("Сделать основной", "secondary", () => setRole("primary", it.id));
-  if (!role && lib().backup !== it.id) btn("Сделать запасной", "secondary", () => setRole("backup", it.id));
-  btn("Копия", "secondary", () => startEdit("new", it.id));
-  if (!role) btn("Удалить", "secondary danger", () => removeItem(it.id));
+  if (role !== "primary") btn($t("Сделать основной"), "secondary", () => setRole("primary", it.id));
+  if (!role && lib().backup !== it.id) btn($t("Сделать запасной"), "secondary", () => setRole("backup", it.id));
+  btn($t("Копия"), "secondary", () => startEdit("new", it.id));
+  if (!role) btn($t("Удалить"), "secondary danger", () => removeItem(it.id));
   sec.append(act);
   if (V.check && V.checkFor === it.id && V.edit === null) sec.append(checkView());
   return sec;
@@ -713,15 +714,15 @@ function summary(b) {
   const w = el("div", undefined, "summary");
   if (b.engine !== "pipeline") {
     const v = VOICE[b.engine] || { name: b.engine };
-    w.append(el("div", "Голос целиком", "kind"));
+    w.append(el("div", $t("Голос целиком"), "kind"));
     const mName = b.model ? modelName("voice", b.engine, b.model) : null;
-    const line = [v.name, mName, b.voice && "голос " + lookupVoiceName("voice", b.engine, b.model, b.voice)].filter(Boolean).join(" · ");
+    const line = [v.name, mName, b.voice && $t("голос ") + lookupVoiceName("voice", b.engine, b.model, b.voice)].filter(Boolean).join(" · ");
     w.append(el("div", line, "line"));
-    const s = v.search === "self" ? "ищет сам" : b.search ? "поиск включён" : "без поиска";
+    const s = v.search === "self" ? $t("ищет сам") : b.search ? $t("поиск включён") : $t("без поиска");
     w.append(el("div", s, "sub"));
     return w;
   }
-  w.append(el("div", "Сборка из трёх частей", "kind"));
+  w.append(el("div", $t("Сборка из трёх частей"), "kind"));
   const chain = el("ol", undefined, "chain");
   const li = (n, t, d) => {
     const x = el("li");
@@ -730,12 +731,12 @@ function summary(b) {
   };
   const llmHost = ((V.data.keys || {}).toml || {}).llm_host;
   const llmLabel = b.llm.provider === "local"
-    ? ["Свой сервер", llmHost, modelName("llm", b.llm.provider, b.llm.model), b.llm.search ? "поиск" : "без поиска"].filter(Boolean).join(" · ")
-    : [b.llm.provider === "anthropic" ? null : LLM[b.llm.provider] ? LLM[b.llm.provider].name : b.llm.provider, modelName("llm", b.llm.provider, b.llm.model) || (LLM[b.llm.provider] || {}).name, b.llm.search ? "поиск" : "без поиска"].filter(Boolean).join(" · ");
+    ? [$t("Свой сервер"), llmHost, modelName("llm", b.llm.provider, b.llm.model), b.llm.search ? $t("поиск") : $t("без поиска")].filter(Boolean).join(" · ")
+    : [b.llm.provider === "anthropic" ? null : LLM[b.llm.provider] ? LLM[b.llm.provider].name : b.llm.provider, modelName("llm", b.llm.provider, b.llm.model) || (LLM[b.llm.provider] || {}).name, b.llm.search ? $t("поиск") : $t("без поиска")].filter(Boolean).join(" · ");
   chain.append(
-    li("1", "Распознавание", [STT[b.stt.provider] ? STT[b.stt.provider].name : b.stt.provider, modelName("stt", b.stt.provider, b.stt.model)].filter(Boolean).join(" · ")),
-    li("2", "Модель", llmLabel),
-    li("3", "Озвучка", [TTS[b.tts.provider] ? TTS[b.tts.provider].name : b.tts.provider, modelName("tts", b.tts.provider, b.tts.model), b.tts.voice && "голос " + lookupVoiceName("tts", b.tts.provider, b.tts.model, b.tts.voice)].filter(Boolean).join(" · "))
+    li("1", $t("Распознавание"), [STT[b.stt.provider] ? STT[b.stt.provider].name : b.stt.provider, modelName("stt", b.stt.provider, b.stt.model)].filter(Boolean).join(" · ")),
+    li("2", $t("Модель"), llmLabel),
+    li("3", $t("Озвучка"), [TTS[b.tts.provider] ? TTS[b.tts.provider].name : b.tts.provider, modelName("tts", b.tts.provider, b.tts.model), b.tts.voice && $t("голос ") + lookupVoiceName("tts", b.tts.provider, b.tts.model, b.tts.voice)].filter(Boolean).join(" · "))
   );
   w.append(chain);
   return w;
@@ -752,14 +753,14 @@ function keyFor(part, provider) {
 
 function keyLine(ks) {
   if (!ks) return el("p", "", "keyline");
-  if (!ks.env) return el("p", "Ключ не нужен", "keyline");
-  if (ks.present) return el("p", "✓ Ключ " + ks.env + " есть", "keyline ok");
+  if (!ks.env) return el("p", $t("Ключ не нужен"), "keyline");
+  if (ks.present) return el("p", $t("✓ Ключ ") + ks.env + $t(" есть"), "keyline ok");
   const p = el("p", "", "keyline bad");
-  p.append(el("b", "Нет ключа " + ks.env + "."));
+  p.append(el("b", $t("Нет ключа ") + ks.env + "."));
   // Как добавить ключ — один раз на редактор, дальше только сама строка.
   if (!V.keyHelp.has(ks.env)) {
     V.keyHelp.add(ks.env);
-    p.append(document.createTextNode(" Добавьте его в .env рядом с dotvoice и перезапустите dotvoice; колонку перезапускать не нужно."));
+    p.append(document.createTextNode($t(" Добавьте его в .env рядом с dotvoice и перезапустите dotvoice; колонку перезапускать не нужно.")));
   }
   return p;
 }
@@ -829,7 +830,7 @@ function slider(label, value, def, min, max, stepv, onChange, hint) {
   const wrap = el("div", undefined, "slider");
   const top = el("div", undefined, "row");
   const out = el("span", "", "val");
-  const show = (v) => (out.textContent = v === null || v === undefined ? "по умолчанию (" + def + ")" : String(v));
+  const show = (v) => (out.textContent = v === null || v === undefined ? $t("по умолчанию (") + def + ")" : String(v));
   top.append(el("span", label, "lbl"), out);
   const r = el("input");
   r.type = "range";
@@ -858,49 +859,49 @@ function editor(id) {
   nm.id = "bundleName";
   nm.type = "text";
   nm.maxLength = 60;
-  nm.placeholder = "Например: Быстрая, Красивый голос, Дешёвая";
+  nm.placeholder = $t("Например: Быстрая, Красивый голос, Дешёвая");
   nm.value = V.draftName || "";
   nm.oninput = () => (V.draftName = nm.value);
-  f.append(field("Название связки", nm));
+  f.append(field($t("Название связки"), nm));
   f.append(
     seg(
-      [["pipeline", "Распознавание → модель → озвучка"], ["voice", "Голос целиком"]],
+      [["pipeline", $t("Распознавание → модель → озвучка")], ["voice", $t("Голос целиком")]],
       d.engine === "pipeline" ? "pipeline" : "voice",
       (v) => {
         if (v === "pipeline") d.engine = "pipeline";
         else if (d.engine === "pipeline") d.engine = "chatgpt";
         rerender();
       },
-      "тип связки"
+      $t("тип связки")
     ),
     el(
       "p",
       d.engine === "pipeline"
-        ? "Каждую часть выбираете сами: кто слушает, кто думает, кто говорит."
-        : "Один сервис слушает, думает и говорит. Самая быстрая реакция.",
+        ? $t("Каждую часть выбираете сами: кто слушает, кто думает, кто говорит.")
+        : $t("Один сервис слушает, думает и говорит. Самая быстрая реакция."),
       "muted"
     )
   );
   f.append(d.engine === "pipeline" ? pipelineEditor(d, rerender) : voiceEditor(d, rerender));
 
   const act = el("div", undefined, "actions sticky");
-  const save = el("button", V.busy ? "Сохраняю…" : "Сохранить");
+  const save = el("button", V.busy ? $t("Сохраняю…") : $t("Сохранить"));
   save.disabled = V.busy;
   save.onclick = saveEdit;
-  const chk = el("button", V.check && V.check.running ? "Проверяю…" : "Проверить", "secondary");
+  const chk = el("button", V.check && V.check.running ? $t("Проверяю…") : $t("Проверить"), "secondary");
   chk.disabled = V.busy;
   chk.onclick = () => {
     V.checkFor = id;
     runCheck(clone(d));
   };
-  const cancel = el("button", "Отмена", "ghost");
+  const cancel = el("button", $t("Отмена"), "ghost");
   cancel.onclick = cancelEdit;
   act.append(save, chk, cancel);
   f.append(act);
   f.append(el("p", (d.engine === "pipeline"
-    ? "Проверка: короткая фраза озвучивается, распознаётся, модель отвечает, ответ играет здесь, в браузере. Стоит доли цента."
-    : "Проверка: колонка задаёт сервису короткий вопрос, ответ играет здесь, в браузере. Стоит доли цента.")
-    + " Сохранение действует со следующего разговора, без перезапуска.", "muted"));
+    ? $t("Проверка: короткая фраза озвучивается, распознаётся, модель отвечает, ответ играет здесь, в браузере. Стоит доли цента.")
+    : $t("Проверка: колонка задаёт сервису короткий вопрос, ответ играет здесь, в браузере. Стоит доли цента."))
+    + $t(" Сохранение действует со следующего разговора, без перезапуска."), "muted"));
   if (V.check && V.checkFor === id) f.append(checkView());
   return f;
 }
@@ -914,7 +915,7 @@ function voiceEditor(d, rerender) {
     o.setAttribute("aria-pressed", String(d.engine === k));
     o.append(el("span", v.name, "t"), el("span", v.sub, "d"));
     const ks = (((V.data.keys || {}).voice || {})[k] || []).find((x) => !x.present);
-    if (ks) o.append(el("span", "⚠ " + (ks.note || "нет ключа " + ks.env), "d bad"));
+    if (ks) o.append(el("span", "⚠ " + (ks.note || $t("нет ключа ") + ks.env), "d bad"));
     o.onclick = () => {
       if (d.engine !== k) {
         const had = d.model || d.voice || d.thinking;
@@ -949,8 +950,8 @@ function voiceEditor(d, rerender) {
     const undo = V.engineUndo;
     const bar = el("div", undefined, "undo-bar");
     bar.id = "v-engine-undo";
-    bar.append(el("span", "Модель и голос сброшены: у " + undo.targetName + " они свои"));
-    const ub = el("button", "Вернуть", "ghost");
+    bar.append(el("span", $t("Модель и голос сброшены: у ") + undo.targetName + $t(" они свои")));
+    const ub = el("button", $t("Вернуть"), "ghost");
     ub.type = "button";
     ub.onclick = () => {
       d.engine = undo.engine;
@@ -967,7 +968,7 @@ function voiceEditor(d, rerender) {
   const v = VOICE[d.engine];
   if (!v) return w;
   if (v.hasModels) {
-    w.append(field("Модель", modelPicker("ed-voice-model", "voice", d.engine, d.model, (x) => {
+    w.append(field($t("Модель"), modelPicker("ed-voice-model", "voice", d.engine, d.model, (x) => {
       d.model = x;
       if (d.engine === "gemini_live") rerender();
     }), v.modelHint));
@@ -980,16 +981,16 @@ function voiceEditor(d, rerender) {
     const noThink = curItem && curItem.supports_thinking === false;
     w.append(
       field(
-        "Уровень размышлений",
-        seg([["", "Как у модели"], ["low", "Быстро"], ["medium", "Средне"], ["high", "Глубоко"]], noThink ? "" : (d.thinking || ""), (x) => { d.thinking = x; rerender(); }, "уровень размышлений", noThink),
-        noThink ? "Эта модель не поддерживает выбор уровня" : "Для голоса лучше «Как у модели» или «Быстро»."
+        $t("Уровень размышлений"),
+        seg([["", $t("Как у модели")], ["low", $t("Быстро")], ["medium", $t("Средне")], ["high", $t("Глубоко")]], noThink ? "" : (d.thinking || ""), (x) => { d.thinking = x; rerender(); }, $t("уровень размышлений"), noThink),
+        noThink ? $t("Эта модель не поддерживает выбор уровня") : $t("Для голоса лучше «Как у модели» или «Быстро».")
       )
     );
   }
   if (v.search === "self") {
-    w.append(el("p", "Поиск в интернете: ChatGPT ищет сам, настраивать не нужно.", "muted"));
+    w.append(el("p", $t("Поиск в интернете: ChatGPT ищет сам, настраивать не нужно."), "muted"));
   } else {
-    w.append(toggle(v.search === "google" ? "Поиск Google" : "Поиск в интернете", d.search, (x) => (d.search = x)));
+    w.append(toggle(v.search === "google" ? $t("Поиск Google") : $t("Поиск в интернете"), d.search, (x) => (d.search = x)));
     if (v.search === "tool") w.append(keyLine((V.data.keys || {}).search));
   }
   const ks = ((V.data.keys || {}).voice || {})[d.engine] || [];
@@ -1024,8 +1025,8 @@ function pipelineEditor(d, rerender) {
   // 1. Распознавание
   const s1 = el("div");
   s1.append(
-    field("Сервис", select(STT, d.stt.provider, (v) => { d.stt.provider = v; d.stt.model = null; rerender(); }, toml.stt)),
-    field("Модель", modelPicker("ed-stt-model", "stt", d.stt.provider, d.stt.model, (x) => (d.stt.model = x))),
+    field($t("Сервис"), select(STT, d.stt.provider, (v) => { d.stt.provider = v; d.stt.model = null; rerender(); }, toml.stt)),
+    field($t("Модель"), modelPicker("ed-stt-model", "stt", d.stt.provider, d.stt.model, (x) => (d.stt.model = x))),
     keyLine(keyFor("stt", d.stt.provider))
   );
 
@@ -1033,12 +1034,12 @@ function pipelineEditor(d, rerender) {
   const L = LLM[d.llm.provider] || {};
   const s2 = el("div");
   s2.append(
-    field("Сервис", select(LLM, d.llm.provider, (v) => { d.llm.provider = v; d.llm.model = null; d.llm.effort = null; rerender(); }, toml.llm)),
-    field("Модель", modelPicker("ed-llm-model", "llm", d.llm.provider, d.llm.model, (x) => (d.llm.model = x))),
-    toggle("Поиск в интернете", d.llm.search, (x) => { d.llm.search = x; rerender(); })
+    field($t("Сервис"), select(LLM, d.llm.provider, (v) => { d.llm.provider = v; d.llm.model = null; d.llm.effort = null; rerender(); }, toml.llm)),
+    field($t("Модель"), modelPicker("ed-llm-model", "llm", d.llm.provider, d.llm.model, (x) => (d.llm.model = x))),
+    toggle($t("Поиск в интернете"), d.llm.search, (x) => { d.llm.search = x; rerender(); })
   );
   if (d.llm.search) {
-    s2.append(el("p", L.search === "self" ? "Модель ищет сама, отдельный ключ не нужен." : "Поиск через отдельный сервис из [web_search].", "muted"));
+    s2.append(el("p", L.search === "self" ? $t("Модель ищет сама, отдельный ключ не нужен.") : $t("Поиск через отдельный сервис из [web_search]."), "muted"));
     // Тот же ключ, что у модели, — строку не повторяем.
     const sk = (V.data.keys || {}).search;
     const lk = keyFor("llm", d.llm.provider);
@@ -1046,12 +1047,12 @@ function pipelineEditor(d, rerender) {
   }
   if (d.llm.provider === "anthropic") {
     const more = el("details", undefined, "more");
-    more.append(el("summary", "Дополнительно"));
+    more.append(el("summary", $t("Дополнительно")));
     more.append(
       field(
-        "Глубина размышлений",
-        seg([["low", "Быстро"], ["medium", "Средне"], ["high", "Глубоко"]], d.llm.effort || "low", (v) => { d.llm.effort = v; rerender(); }, "глубина"),
-        "Для голоса лучше «Быстро»: ответ начинается раньше."
+        $t("Глубина размышлений"),
+        seg([["low", $t("Быстро")], ["medium", $t("Средне")], ["high", $t("Глубоко")]], d.llm.effort || "low", (v) => { d.llm.effort = v; rerender(); }, $t("глубина")),
+        $t("Для голоса лучше «Быстро»: ответ начинается раньше.")
       )
     );
     more.open = !!d.llm.effort && d.llm.effort !== "low";
@@ -1076,18 +1077,18 @@ function pipelineEditor(d, rerender) {
   };
   renderTtsVoice();
   s3.append(
-    field("Сервис", select(TTS, t.provider, (v) => { t.provider = v; t.model = null; t.voice = null; rerender(); }, toml.tts)),
-    field("Модель", modelPicker("ed-tts-model", "tts", t.provider, t.model, (x) => {
+    field($t("Сервис"), select(TTS, t.provider, (v) => { t.provider = v; t.model = null; t.voice = null; rerender(); }, toml.tts)),
+    field($t("Модель"), modelPicker("ed-tts-model", "tts", t.provider, t.model, (x) => {
       t.model = x;
       if (t.provider === "openai") renderTtsVoice();
     })),
     vWrap
   );
-  s3.append(slider("Скорость", t.speed, 1, 0.7, 1.2, 0.05, (v) => (t.speed = v)));
+  s3.append(slider($t("Скорость"), t.speed, 1, 0.7, 1.2, 0.05, (v) => (t.speed = v)));
   if (t.provider === "elevenlabs") s3.append(intonation(t, rerender));
   s3.append(keyLine(keyFor("tts", t.provider)));
 
-  w.append(step("1", "Распознавание речи", s1), step("2", "Модель", s2), step("3", "Озвучка", s3));
+  w.append(step("1", $t("Распознавание речи"), s1), step("2", $t("Модель"), s2), step("3", $t("Озвучка"), s3));
   return w;
 }
 
@@ -1099,34 +1100,34 @@ function tagsOn(t) {
 
 function intonation(t, rerender) {
   const box = el("div", undefined, "sub-block");
-  box.append(el("h4", "Интонации"));
+  box.append(el("h4", $t("Интонации")));
   box.append(
     field(
-      "Теги интонации",
-      seg([["auto", "Авто"], ["on", "Вкл"], ["off", "Выкл"]], t.tags === true ? "on" : t.tags === false ? "off" : "auto",
-        (v) => { t.tags = v === "on" ? true : v === "off" ? false : null; rerender(); }, "теги"),
+      $t("Теги интонации"),
+      seg([["auto", $t("Авто")], ["on", $t("Вкл")], ["off", $t("Выкл")]], t.tags === true ? "on" : t.tags === false ? "off" : "auto",
+        (v) => { t.tags = v === "on" ? true : v === "off" ? false : null; rerender(); }, $t("теги")),
       tagsOn(t)
-        ? "Модель ставит [laughs], [sighs], [whispers] там, где это к месту. Сила естественная, без перебора."
-        : "Эта модель тегов не понимает: они вырезаются до озвучки."
+        ? $t("Модель ставит [laughs], [sighs], [whispers] там, где это к месту. Сила естественная, без перебора.")
+        : $t("Эта модель тегов не понимает: они вырезаются до озвучки.")
     )
   );
   if (tagsOn(t)) {
     box.append(
       field(
-        "Выразительность",
-        seg([["medium", "Естественно"], ["low", "Сдержанно"]], t.expressiveness || "medium", (v) => { t.expressiveness = v; rerender(); }, "выразительность")
+        $t("Выразительность"),
+        seg([["medium", $t("Естественно")], ["low", $t("Сдержанно")]], t.expressiveness || "medium", (v) => { t.expressiveness = v; rerender(); }, $t("выразительность"))
       )
     );
   }
   const def = (t.expressiveness || "medium") === "low" ? 0.65 : 0.5;
   const fine = el("details", undefined, "more");
-  fine.append(el("summary", "Тонкая настройка голоса"));
+  fine.append(el("summary", $t("Тонкая настройка голоса")));
   fine.append(
-    slider("Стабильность", t.stability, def, 0, 1, 0.05, (v) => (t.stability = v), "Ниже — живее и эмоциональнее, выше — ровнее."),
-    slider("Похожесть на образец", t.similarity, 0.75, 0, 1, 0.05, (v) => (t.similarity = v)),
-    slider("Стиль", t.style, 0, 0, 1, 0.05, (v) => (t.style = v), "Только у старых моделей. Высокие значения звучат наигранно.")
+    slider($t("Стабильность"), t.stability, def, 0, 1, 0.05, (v) => (t.stability = v), $t("Ниже — живее и эмоциональнее, выше — ровнее.")),
+    slider($t("Похожесть на образец"), t.similarity, 0.75, 0, 1, 0.05, (v) => (t.similarity = v)),
+    slider($t("Стиль"), t.style, 0, 0, 1, 0.05, (v) => (t.style = v), $t("Только у старых моделей. Высокие значения звучат наигранно."))
   );
-  const reset = el("button", "Сбросить к рекомендованным", "ghost");
+  const reset = el("button", $t("Сбросить к рекомендованным"), "ghost");
   reset.type = "button";
   reset.onclick = () => {
     t.stability = t.similarity = t.style = t.speed = null;
@@ -1144,17 +1145,17 @@ function checkView() {
   const c = V.check;
   const w = el("div", undefined, "check");
   if (c.running) {
-    w.append(el("p", "Проверяю связку…", "muted"));
+    w.append(el("p", $t("Проверяю связку…"), "muted"));
     return w;
   }
-  w.append(el("p", c.ok ? "✓ Связка работает" : "✗ Связка не прошла проверку", c.ok ? "ok big" : "bad big"));
+  w.append(el("p", c.ok ? $t("✓ Связка работает") : $t("✗ Связка не прошла проверку"), c.ok ? "ok big" : "bad big"));
   const ul = el("ul", undefined, "list");
-  const names = { tts: "Озвучка", stt: "Распознавание", llm: "Модель", say: "Ответ голосом", voice: "Подключение", first_audio: "Первый звук", keys: "Ключи", bundle: "Настройки", check: "Проверка" };
+  const names = { tts: $t("Озвучка"), stt: $t("Распознавание"), llm: $t("Модель"), say: $t("Ответ голосом"), voice: $t("Подключение"), first_audio: $t("Первый звук"), keys: $t("Ключи"), bundle: $t("Настройки"), check: $t("Проверка") };
   (c.steps || []).forEach((s) => {
     const li = el("li");
     const d = el("div");
     d.append(el("div", (s.ok ? "✓ " : "✗ ") + (names[s.part] || s.part)), el("div", s.detail || "", "sub"));
-    li.append(d, el("span", s.ms ? s.ms + " мс" : "", "sub"));
+    li.append(d, el("span", s.ms ? s.ms + $t(" мс") : "", "sub"));
     ul.append(li);
   });
   w.append(ul);
@@ -1175,7 +1176,7 @@ const TABS = { main: "tabMain", alarms: "tabAlarms", voice: "tabVoice", talk: "t
 function showTab(name) {
   if (!TABS[name]) name = "main";
   if (name !== "voice" && hasUnsavedChanges()) {
-    if (!confirm("Есть несохранённые изменения. Выйти без сохранения?")) return;
+    if (!confirm($t("Есть несохранённые изменения. Выйти без сохранения?"))) return;
     cancelEdit();
   }
   document.querySelectorAll("#tabs button[data-tab]").forEach((b) => {
@@ -1205,14 +1206,14 @@ function showTab(name) {
 document.querySelectorAll("#tabs button[data-tab]").forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
 $("nowShort").onclick = () => showTab("voice");
 $("resetBundles").onclick = () =>
-  confirm("Удалить все свои связки и вернуть основную и запасную из dotvoice.toml?") &&
+  confirm($t("Удалить все свои связки и вернуть основную и запасную из dotvoice.toml?")) &&
   api("DELETE", "api/bundles")
     .then((d) => {
       V.data = d;
       V.edit = null;
       renderVoiceStatus(d.status || {});
       renderBundles();
-      toast("Связки из dotvoice.toml");
+      toast($t("Связки из dotvoice.toml"));
     })
     .catch((e) => toast(e.message));
 document.addEventListener("DOMContentLoaded", () =>

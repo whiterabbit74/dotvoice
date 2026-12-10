@@ -1,4 +1,4 @@
-# STT и TTS у ElevenLabs, LLM у OpenAI. Ключи: ELEVENLABS_API_KEY, OPENAI_API_KEY.
+# STT and TTS from ElevenLabs, the LLM from OpenAI. Keys: ELEVENLABS_API_KEY, OPENAI_API_KEY.
 engine = "pipeline"
 [pipeline.stt]
 provider = "elevenlabs"
@@ -6,7 +6,7 @@ model = "scribe_v2"
 api_key_env = "ELEVENLABS_API_KEY"
 [pipeline.tts]
 provider = "elevenlabs"
-model = "eleven_v4_turbo"   # eleven_v4 — ещё лучше, но медленнее; eleven_flash_v2_5 — дешевле
-voice = "VOICE_ID"          # ID голоса из библиотеки ElevenLabs
+model = "eleven_v4_turbo"   # eleven_v4 is better but slower; eleven_flash_v2_5 is cheaper
+voice = "VOICE_ID"          # a voice ID from the ElevenLabs library
 api_key_env = "ELEVENLABS_API_KEY"
 sample_rate = 24000

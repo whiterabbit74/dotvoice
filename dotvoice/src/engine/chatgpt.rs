@@ -270,7 +270,10 @@ pub async fn run(cfg: Arc<ChatGptConfig>, params: CallParams, io: &mut EngineIo)
     }
     tokio::time::timeout(DC_OPEN_TIMEOUT, dc_open_rx.recv())
         .await
-        .context("webrtc_connect_timeout: DataChannel не открылся за 20 с")?;
+        .context(crate::trs!(
+            "webrtc_connect_timeout: DataChannel не открылся за 20 с",
+            "webrtc_connect_timeout: DataChannel did not open within 20 s"
+        ))?;
     // Dot: attach строго после открытия соединения (раньше — 502).
     if let Some((dot, call)) = &dot_call {
         let st = signaling::dot_post(&http, &auth, &session, dot, call, "attach").await?;

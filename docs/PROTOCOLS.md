@@ -10,7 +10,7 @@
 4. ChatGPT Dot (раздел 6) реализован по патчу agent-bridge и проверен только на поддельном сервере. На живом аккаунте не проверен.
 5. Режим edge (раздел 8): поведение прошивки при `mic_start` во время сессии приватного прослушивания и переподключение к новому адресу из `controller.json` не проверены на Echo.
 6. Адрес Realtime по WebSocket и имя модели `gpt-realtime-2.1` взяты из руководства OpenAI на 2026-12-02; OpenAI меняет имена моделей.
-7. Gemini Live (раздел 9) проверен только на поддельном сервере. Поля setup, thinkingConfig, NON_BLOCKING и каталог голосов — по документации Google на 2026-12-02. Gemini 4 Live = `gemini-4-live` (страница модели, 05.12); `auto` выбирает её по списку моделей ключа (`docs/ENGINES.md`).
+7. Gemini Live (раздел 9) проверен только на поддельном сервере. Поля setup, thinkingConfig, NON_BLOCKING и каталог голосов — по документации Google на 2026-12-02. Gemini 4 Live = `gemini-4-live` (страница модели, 05.12); `auto` выбирает её по списку моделей ключа (`docs/ENGINES.ru.md`).
 8. События `/events` и HTTP API (разделы 1.1, 1.2) проверены тестами и поддельным хуком, не на колонке.
 
 ## 1. Мост: хук контроллера ↔ dotvoice
@@ -41,7 +41,7 @@
 
 ### 1.2 HTTP-управление: `[control]`, порт 7701
 
-Только частные адреса и `Authorization: Bearer <токен>` (токен ≥16 символов из `token_env`). Код: `src/control.rs`. Таблица запросов и примеры: `CONTROL.md`.
+Только частные адреса и `Authorization: Bearer <токен>` (токен ≥16 символов из `token_env`). Код: `src/control.rs`. Таблица запросов и примеры: `CONTROL.ru.md`.
 
 | Запрос | Тело | Ответ |
 |---|---|---|
@@ -206,7 +206,7 @@
 
 ## 8. Режим edge: dotvoice как контроллер EchoMuse на самой Echo
 
-Источник: EchoMuse `docs/device-controller-interface.md`, `docs/listening.md`, `device/internal/discovery/static.go`. Код: `src/edge.rs`, `src/pacer.rs`. Подробности развёртывания: `ON-DEVICE.md`.
+Источник: EchoMuse `docs/device-controller-interface.md`, `docs/listening.md`, `device/internal/discovery/static.go`. Код: `src/edge.rs`, `src/pacer.rs`. Подробности развёртывания: `ON-DEVICE.ru.md`.
 
 | Шаг | Echo → edge | edge → Echo |
 |---|---|---|

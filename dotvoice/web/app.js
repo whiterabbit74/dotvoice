@@ -1,6 +1,7 @@
 "use strict";
 // Веб-интерфейс dotvoice. Данные только через /api/* с токеном в заголовке.
 // Текст с сервера вставляется через textContent, не innerHTML.
+i18nPage();
 const KEY = "dotvoice.token";
 const $ = (id) => document.getElementById(id);
 let token = (() => {
@@ -43,15 +44,15 @@ async function api(method, path, body) {
     r = await fetch(path, opt);
   } catch (e) {
     $("conn").className = "dot bad";
-    throw new Error("нет связи с колонкой");
+    throw new Error($t("нет связи с колонкой"));
   }
   $("conn").className = "dot ok";
   if (r.status === 401) {
-    showLogin("Неверный токен");
-    throw new Error("неверный токен");
+    showLogin($t("Неверный токен"));
+    throw new Error($t("неверный токен"));
   }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || "ошибка " + r.status);
+  if (!r.ok) throw new Error(data.error || $t("ошибка ") + r.status);
   return data;
 }
 
@@ -64,7 +65,7 @@ function renderMcp(list) {
       const t = el("div");
       t.append(
         el("h2", m.name),
-        el("p", m.ok ? "Подключён · инструментов: " + m.tools : "Нет связи", "muted"),
+        el("p", m.ok ? $t("Подключён · инструментов: ") + m.tools : $t("Нет связи"), "muted"),
         el("p", m.url + " · " + m.mode, "hint")
       );
       if (m.error) t.append(el("p", m.error, "err"));
@@ -73,7 +74,7 @@ function renderMcp(list) {
       const tools = m.tool_list || [];
       if (tools.length) {
         const d = el("details", undefined, "more");
-        d.append(el("summary", "Список инструментов"));
+        d.append(el("summary", $t("Список инструментов")));
         const ul = el("ul", undefined, "list");
         tools.forEach((x) => {
           const li = el("li");
@@ -117,9 +118,9 @@ const fmtTime = (unix) => {
   const opts = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
   if (window.dvTz) opts.timeZone = window.dvTz;
   try {
-    return new Date(unix * 1000).toLocaleTimeString("ru-RU", opts);
+    return new Date(unix * 1000).toLocaleTimeString(LOC, opts);
   } catch (e) {
-    return new Date(unix * 1000).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    return new Date(unix * 1000).toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   }
 };
 
@@ -127,9 +128,9 @@ const fmtDateTime = (unix) => {
   const opts = { hourCycle: "h23" };
   if (window.dvTz) opts.timeZone = window.dvTz;
   try {
-    return new Date(unix * 1000).toLocaleString("ru-RU", opts);
+    return new Date(unix * 1000).toLocaleString(LOC, opts);
   } catch (e) {
-    return new Date(unix * 1000).toLocaleString("ru-RU", { hourCycle: "h23" });
+    return new Date(unix * 1000).toLocaleString(LOC, { hourCycle: "h23" });
   }
 };
 
@@ -145,19 +146,19 @@ function alarmDay(unix) {
   };
   const day = (d) => fmt(d, { loc: "en-CA", opt: {} });
   const now = Date.now() / 1000;
-  if (day(unix) === day(now)) return "сегодня";
-  if (day(unix) === day(now + 86400)) return "завтра";
-  return "в " + fmt(unix, { loc: "ru-RU", opt: { weekday: "short" } });
+  if (day(unix) === day(now)) return $t("сегодня");
+  if (day(unix) === day(now + 86400)) return $t("завтра");
+  return $t("в ") + fmt(unix, { loc: LOC, opt: { weekday: "short" } });
 }
 
 // «сегодня в 07:30», «в пн в 07:30».
-const alarmWhen = (unix) => alarmDay(unix) + " в " + fmtTime(unix);
+const alarmWhen = (unix) => alarmDay(unix) + $t(" в ") + fmtTime(unix);
 
 function left(unix) {
   const s = Math.max(0, Math.round(unix - Date.now() / 1000));
-  if (s < 60) return s + " с";
-  if (s < 3600) return Math.floor(s / 60) + " мин " + (s % 60) + " с";
-  return Math.floor(s / 3600) + " ч " + Math.floor((s % 3600) / 60) + " мин";
+  if (s < 60) return s + $t(" с");
+  if (s < 3600) return Math.floor(s / 60) + $t(" мин ") + (s % 60) + $t(" с");
+  return Math.floor(s / 3600) + $t(" ч ") + Math.floor((s % 3600) / 60) + $t(" мин");
 }
 
 // Деньги одинаково везде: доллары и центы ($1.23, $0.05, $0.00); до 4 знаков
@@ -169,6 +170,7 @@ const money = (v) => {
 };
 const usd = money;
 const plural = (n, f) => {
+  if (LANG !== "ru") return f[Math.abs(n) === 1 ? 0 : 2];
   const a = Math.abs(n) % 100, b = a % 10;
   return f[a > 10 && a < 20 ? 2 : b === 1 ? 0 : b >= 2 && b <= 4 ? 1 : 2];
 };
@@ -179,8 +181,8 @@ function render(s) {
   const on = s.mode === "on";
   $("mode").checked = on;
   $("modeText").textContent = on
-    ? "Включён: отвечает на слово активации и кнопку."
-    : "Выключен: колонка работает как обычный EchoMuse и Home Assistant.";
+    ? $t("Включён: отвечает на слово активации и кнопку.")
+    : $t("Выключен: колонка работает как обычный EchoMuse и Home Assistant.");
 
   const sel = $("engine");
   const e = s.engine || {};
@@ -188,7 +190,7 @@ function render(s) {
   if (document.activeElement !== sel) {
     sel.replaceChildren(
       ...opts.map((k) => {
-        const o = el("option", k === "auto" ? "Авто: основная, при сбое запасная" : engineName(k));
+        const o = el("option", k === "auto" ? $t("Авто: основная, при сбое запасная") : engineName(k));
         o.value = k;
         return o;
       })
@@ -205,25 +207,25 @@ function render(s) {
       ? items.map((t) => {
           const li = el("li");
           const box = el("div");
-          box.append(el("div", "Таймер" + (t.label ? " «" + t.label + "»" : "")));
-          box.append(el("div", "в " + fmtTime(t.due) + ", через " + left(t.due), "sub"));
-          const b = el("button", "Отменить", "small");
-          b.onclick = () => act(() => api("DELETE", "api/timers/" + t.id), "Отменено");
+          box.append(el("div", $t("Таймер") + (t.label ? " " + quo(t.label) : "")));
+          box.append(el("div", $t("в ") + fmtTime(t.due) + $t(", через ") + left(t.due), "sub"));
+          const b = el("button", $t("Отменить"), "small");
+          b.onclick = () => act(() => api("DELETE", "api/timers/" + t.id), $t("Отменено"));
           li.append(box, b);
           return li;
         })
-      : [el("li", "Нет таймеров", "sub")])
+      : [el("li", $t("Нет таймеров"), "sub")])
   );
   // Будильники — на своей странице; здесь только ближайший.
   const alOn = all.filter((t) => t.kind === "alarm" && t.enabled !== false).sort((a, b) => a.due - b.due);
   const nAll = all.filter((t) => t.kind === "alarm").length;
   if (alOn.length) {
     const a = alOn[0];
-    const more = alOn.length > 1 ? " · ещё " + (alOn.length - 1) : "";
+    const more = alOn.length > 1 ? $t(" · ещё ") + (alOn.length - 1) : "";
     $("alarmsNext").textContent =
-      "Ближайший " + alarmWhen(a.due) + (a.label ? " — " + a.label : "") + more;
+      $t("Ближайший ") + alarmWhen(a.due) + (a.label ? " — " + a.label : "") + more;
   } else {
-    $("alarmsNext").textContent = nAll ? "Все выключены" : "Нет будильников. Нажмите, чтобы добавить";
+    $("alarmsNext").textContent = nAll ? $t("Все выключены") : $t("Нет будильников. Нажмите, чтобы добавить");
   }
   $("clearTimers").hidden = items.length < 2;
 
@@ -233,10 +235,10 @@ function render(s) {
   box.replaceChildren();
   const grid = el("div", undefined, "sp-now");
   box.append(grid);
-  [["Сегодня", sp.day_usd, lim.daily_usd], ["Этот месяц", sp.month_usd, lim.monthly_usd]].forEach(([n, v, l]) => {
+  [[$t("Сегодня"), sp.day_usd, lim.daily_usd], [$t("Этот месяц"), sp.month_usd, lim.monthly_usd]].forEach(([n, v, l]) => {
     const c = el("div");
     c.append(el("span", n, "muted"), el("b", money(v)));
-    if (lim.enabled) c.append(el("span", "из " + money(l), "muted"));
+    if (lim.enabled) c.append(el("span", $t("из ") + money(l), "muted"));
     grid.append(c);
     if (lim.enabled && l > 0) {
       const bar = el("div", undefined, "bar");
@@ -260,37 +262,37 @@ function render(s) {
           li.append(d);
           return li;
         })
-      : [el("li", "Ошибок нет", "sub")])
+      : [el("li", $t("Ошибок нет"), "sub")])
   );
 
   const st = s.settings || {};
   const dl = $("settings");
   dl.replaceChildren();
   const add = (k, v) => dl.append(el("dt", k), el("dd", v));
-  add("Язык", st.language || "—");
-  add("Кнопка", st.button || "как движок по умолчанию");
+  add($t("Язык"), st.language || "—");
+  add($t("Кнопка"), st.button || $t("как движок по умолчанию"));
   const w = Object.entries(st.wake || {});
-  add("Слова", w.length ? w.map(([a, b]) => a + " → " + b).join(", ") : "как движок по умолчанию");
+  add($t("Слова"), w.length ? w.map(([a, b]) => a + " → " + b).join(", ") : $t("как движок по умолчанию"));
   const mcps = s.mcp || [];
   if (mcps.length) {
     add(
       "MCP",
       mcps
-        .map((m) => m.name + (m.ok ? " (" + m.tools + " инстр.)" : " (ошибка: " + (m.error || "нет связи") + ")"))
+        .map((m) => m.name + (m.ok ? " (" + m.tools + $t(" инстр.)") : $t(" (ошибка: ") + (m.error || $t("нет связи")) + ")"))
         .join(", ")
     );
   }
 }
 
-const KIND = { radio: "Радио", podcast: "Подкаст", sound: "Звук для сна", spotify: "Spotify", airplay: "AirPlay" };
+const KIND = { radio: $t("Радио"), podcast: $t("Подкаст"), sound: $t("Звук для сна"), spotify: "Spotify", airplay: "AirPlay" };
 
 function sleepLeft(until) {
   const m = Math.max(1, Math.round((until - Date.now() / 1000) / 60));
-  return m >= 60 ? Math.floor(m / 60) + " ч " + (m % 60 ? (m % 60) + " мин" : "") : m + " мин";
+  return m >= 60 ? Math.floor(m / 60) + $t(" ч ") + (m % 60 ? (m % 60) + $t(" мин") : "") : m + $t(" мин");
 }
 
 function renderSleep(until, playing) {
-  $("sleepLeft").textContent = until ? "выключу в " + fmtTime(until) + ", через " + sleepLeft(until) : "выключен";
+  $("sleepLeft").textContent = until ? $t("выключу в ") + fmtTime(until) + $t(", через ") + sleepLeft(until) : $t("выключен");
   $("sleepOff").hidden = !until;
   // Таймер сна нужен, только когда что-то играет (или уже заведён).
   $("sleepBox").hidden = !playing && !until;
@@ -318,15 +320,15 @@ function buttons(box, names, onClick) {
 function renderExtras(s) {
   const n = s.night || {};
   $("nightText").hidden = !n.enabled;
-  $("nightText").textContent = "Ночной режим " + n.start + "–" + n.end + (n.now ? ", сейчас ночь" : "");
+  $("nightText").textContent = $t("Ночной режим ") + n.start + "–" + n.end + (n.now ? $t(", сейчас ночь") : "");
 
   const m = s.media || {};
   const now = m.now;
   $("mediaStop").hidden = !now;
-  $("nowKind").textContent = now ? "Играет · " + (KIND[now.kind] || now.kind) : "Ничего не играет";
+  $("nowKind").textContent = now ? $t("Играет · ") + (KIND[now.kind] || now.kind) : $t("Ничего не играет");
   // Spotify и AirPlay сами по себе не название: показываем трек вместо них.
   const trackAsTitle = now && now.track && (now.kind === "spotify" || now.kind === "airplay");
-  const title = now ? (trackAsTitle ? now.track : now.title) : "Скажите «включи радио» или выберите ниже";
+  const title = now ? (trackAsTitle ? now.track : now.title) : $t("Скажите «включи радио» или выберите ниже");
   const track = now && now.track && !trackAsTitle ? now.track : "";
   $("nowText").textContent = title;
   $("nowText").title = now ? title : "";
@@ -367,20 +369,20 @@ function renderExtras(s) {
       }
       const tx = el("span", undefined, "st-tx");
       tx.append(el("b", n));
-      if (favs.includes(n)) tx.append(el("small", "★ избранное", "st-favmark"));
+      if (favs.includes(n)) tx.append(el("small", $t("★ избранное"), "st-favmark"));
       b.append(tx);
       b.onclick = () => play("radio", n);
       li.append(b);
       return li;
     })
   );
-  $("radioAll").textContent = radio.length > top.length ? "Все " + radio.length + " ›" : "Станции и поиск ›";
+  $("radioAll").textContent = radio.length > top.length ? $t("Все ") + radio.length + " ›" : $t("Станции и поиск ›");
   buttons($("podcasts"), (m.podcasts || []).map((p) => "▶ " + p), (n) => play("podcast", n.slice(2)));
   $("soundsBox").hidden = !m.sounds_ok;
   if (!soundsFilled && m.sounds) {
     $("sound").replaceChildren(
       ...m.sounds.map((x) => {
-        const o = el("option", x.title);
+        const o = el("option", $t(x.title));
         o.value = x.id;
         return o;
       })
@@ -436,11 +438,11 @@ $("logout").onclick = () => {
   showLogin();
 };
 $("mode").onchange = (ev) => act(() => api("POST", "api/mode", { mode: ev.target.checked ? "on" : "off" }));
-$("engine").onchange = (ev) => act(() => api("POST", "api/engine", { engine: ev.target.value }), "Движок выбран");
+$("engine").onchange = (ev) => act(() => api("POST", "api/engine", { engine: ev.target.value }), $t("Движок выбран"));
 $("timerForm").onsubmit = (ev) => {
   ev.preventDefault();
   const secs = Math.round(Number($("tMin").value) * 60);
-  act(() => api("POST", "api/timers", { seconds: secs, label: $("tLabel").value.trim() }), "Таймер поставлен");
+  act(() => api("POST", "api/timers", { seconds: secs, label: $("tLabel").value.trim() }), $t("Таймер поставлен"));
   ev.target.reset();
 };
 $("alarmsCard").onclick = () => showTab("alarms");
@@ -448,14 +450,14 @@ $("tPresets").onclick = (ev) => {
   const b = ev.target.closest("button");
   if (!b) return;
   const m = Number(b.dataset.m);
-  act(() => api("POST", "api/timers", { seconds: m * 60, label: "" }), "Таймер на " + b.textContent);
+  act(() => api("POST", "api/timers", { seconds: m * 60, label: "" }), $t("Таймер на ") + b.textContent);
 };
-$("clearTimers").onclick = () => confirm("Отменить все таймеры? Будильники останутся.") && act(() => api("DELETE", "api/timers?kind=timer"), "Таймеры отменены");
-$("mediaStop").onclick = () => act(() => api("POST", "api/media", { action: "stop" }), "Выключено");
+$("clearTimers").onclick = () => confirm($t("Отменить все таймеры? Будильники останутся.")) && act(() => api("DELETE", "api/timers?kind=timer"), $t("Таймеры отменены"));
+$("mediaStop").onclick = () => act(() => api("POST", "api/media", { action: "stop" }), $t("Выключено"));
 $("radioAll").onclick = () => showTab("radio");
 $("sysRestart").onclick = () =>
-  confirm("Перезапустить dotvoice? Это около 5 секунд.") &&
-  act(() => api("POST", "api/restart"), "Перезапускаю…");
+  confirm($t("Перезапустить dotvoice? Это около 5 секунд.")) &&
+  act(() => api("POST", "api/restart"), $t("Перезапускаю…"));
 $("mcpRefresh").onclick = async () => {
   const b = $("mcpRefresh");
   b.disabled = true;
@@ -463,14 +465,14 @@ $("mcpRefresh").onclick = async () => {
     const r = await api("POST", "api/mcp/refresh");
     renderMcp(r.mcp || []);
     const n = (r.mcp || []).reduce((a, x) => a + (x.tools || 0), 0);
-    toast(r.mcp && r.mcp.length ? "Инструментов: " + n : "MCP выключен");
+    toast(r.mcp && r.mcp.length ? $t("Инструментов: ") + n : $t("MCP выключен"));
   } catch (e) {
     toast(e.message);
   } finally {
     b.disabled = false;
   }
 };
-$("findPhone").onclick = () => act(() => api("POST", "api/find-phone", {}), "Пуш отправлен");
+$("findPhone").onclick = () => act(() => api("POST", "api/find-phone", {}), $t("Пуш отправлен"));
 document.addEventListener("visibilitychange", () => document.hidden || (token && refresh()));
 
 document.addEventListener("DOMContentLoaded", () => (token ? showApp() : showLogin()));

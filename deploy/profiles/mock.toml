@@ -1,2 +1,2 @@
-# Проверка звука без сети: Echo повторяет сказанное.
+# A sound check without the network: the Echo repeats what you say.
 engine = "mock"

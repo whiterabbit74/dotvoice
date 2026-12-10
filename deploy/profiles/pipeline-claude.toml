@@ -1,5 +1,5 @@
-# Claude Haiku 5.5 с поиском в интернете + голос ElevenLabs v4 Turbo.
-# Ключи: ANTHROPIC_API_KEY, ELEVENLABS_API_KEY, OPENAI_API_KEY (распознавание).
+# Claude Haiku 5.5 with web search + an ElevenLabs v4 Turbo voice.
+# Keys: ANTHROPIC_API_KEY, ELEVENLABS_API_KEY, OPENAI_API_KEY (recognition).
 engine = "pipeline"
 [pipeline.stt]
 provider = "openai"
@@ -9,25 +9,25 @@ api_key_env = "OPENAI_API_KEY"
 provider = "anthropic"
 model = "claude-haiku-5-5"
 api_key_env = "ANTHROPIC_API_KEY"
-max_tokens = 2000          # вместе с размышлением модели
+max_tokens = 2000          # the model's thinking counts too
 effort = "low"             # low | medium | high
-web_search = true          # серверный поиск Anthropic, $10 за 1000 поисков
+web_search = true          # Anthropic's server-side search, $10 per 1000 searches
 search_max_uses = 3
 [pipeline.tts]
-# Голос 1 (по умолчанию): ElevenLabs Eleven v4 Turbo, понимает теги интонации.
+# Voice 1 (default): ElevenLabs Eleven v4 Turbo, understands intonation tags.
 provider = "elevenlabs"
-model = "eleven_v4_turbo"  # eleven_v4 — лучше, но медленнее
-voice = "VOICE_ID"         # ID голоса из библиотеки ElevenLabs
+model = "eleven_v4_turbo"  # eleven_v4 is better but slower
+voice = "VOICE_ID"         # a voice ID from the ElevenLabs library
 api_key_env = "ELEVENLABS_API_KEY"
 sample_rate = 24000
-expressiveness = "medium"  # эмоции везде, где уместно, сила средняя; low — сдержаннее
+expressiveness = "medium"  # emotions where they fit, medium strength; low is more restrained
 similarity = 0.75
-# stability = 0.5          # Natural; выше = ровнее, ниже = ярче
+# stability = 0.5          # Natural; higher = more even, lower = livelier
 #
-# Голос 2: OpenAI gpt-4o-mini-tts с указанием, как говорить (теги вырезаются):
+# Voice 2: OpenAI gpt-4o-mini-tts told how to speak (tags are cut out):
 # provider = "openai"
 # model = "gpt-4o-mini-tts"
 # voice = "marin"
 # api_key_env = "OPENAI_API_KEY"
 # sample_rate = 24000
-# instructions = "Говори тепло, спокойно и естественно, как живой собеседник."
+# instructions = "Speak warmly, calmly and naturally, like a real person."
