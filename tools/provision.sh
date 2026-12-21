@@ -193,7 +193,7 @@ verify() {
       for p in /proc/[0-9]*; do tr "\0" " " < $p/cmdline 2>/dev/null; echo; done | grep -q "bin/dotvoice edge" && echo proc=1 || echo proc=0
       grep -qi ":223F 00000000:0000 0A" /proc/net/tcp && echo edge=1 || echo edge=0
       grep -qi ":1E15 0*:0000 0A" /proc/net/tcp /proc/net/tcp6 2>/dev/null && echo api=1 || echo api=0
-      tail -c +$((FROM + 1)) /tmp/dotvoice.log 2>/dev/null | grep -q "Echo зарегистрировалась" && echo reg=1 || echo reg=0
+      tail -c +$((FROM + 1)) /tmp/dotvoice.log 2>/dev/null | grep -qiE "Echo (registered|зарегистрировалась)" && echo reg=1 || echo reg=0
       grep -q dotvoice-autostart /data/local/bin/start_server.sh 2>/dev/null && echo auto=1 || echo auto=0' 2>/dev/null) || st=""
     case "$st" in *proc=1*reg=1*) break ;; esac
     [ "$i" -ge "$WAIT_S" ] && break
