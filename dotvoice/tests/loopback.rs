@@ -237,6 +237,10 @@ async fn fake_upstream(dot: Option<&'static str>) -> (String, Log) {
                             } else if first.starts_with(&format!("{calls}/rtc_test/attach "))
                                 || first.starts_with(&format!("{calls}/rtc_test/stop "))
                             {
+                                // Настоящий stop отвечает 3–6 с.
+                                if first.contains("/stop ") {
+                                    tokio::time::sleep(Duration::from_secs(4)).await;
+                                }
                                 "HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n".to_string()
                             } else {
                                 panic!("unexpected request: {head}");
@@ -251,6 +255,17 @@ async fn fake_upstream(dot: Option<&'static str>) -> (String, Log) {
         }
     });
     (format!("http://{addr}"), log)
+}
+
+/// stop уходит в фоне, уже после конца звонка.
+async fn wait_stop(log: &Log) {
+    for _ in 0..50 {
+        if log.lock().unwrap().iter().any(|l| l.contains("/rtc_test/stop")) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("no stop: {:?}", log.lock().unwrap());
 }
 
 async fn loopback(dot: Option<&'static str>) -> Vec<String> {
@@ -348,7 +363,15 @@ async fn loopback(dot: Option<&'static str>) -> Vec<String> {
     }
     let _ = stop_tx.send(true);
     feeder.abort();
-    let _ = tokio::time::timeout(Duration::from_secs(5), engine).await;
+    // Звонок кончается сразу, не дожидаясь ответа на stop.
+    tokio::time::timeout(Duration::from_secs(2), engine)
+        .await
+        .expect("hangup waits for stop")
+        .unwrap()
+        .unwrap();
+    if dot.is_some() {
+        wait_stop(&log).await;
+    }
     std::fs::remove_dir_all(&dir).ok();
     assert!(got_state, "state_update по DataChannel не дошёл");
     assert!(
@@ -371,4 +394,269 @@ async fn chatgpt_dot_loopback() {
     let joined = log.join("\n");
     assert!(joined.contains("/voice/calls/rtc_test/attach"), "{joined}");
     assert!(joined.contains("/voice/calls/rtc_test/stop"), "{joined}");
+}
+
+/// «Позвони dots» целиком: конвейер распознаёт фразу, отвечает «Звоню» и
+/// отдаёт этот же звонок движку chatgpt_dot; трубка между ними не кладётся.
+#[tokio::test(flavor = "multi_thread")]
+async fn call_dots_hands_the_call_over() {
+    use axum::{Json, Router, routing::post};
+    let app = Router::new()
+        .route(
+            "/oa/audio/transcriptions",
+            post(|| async { Json(serde_json::json!({"text": "Позвони dots"})) }),
+        )
+        .route(
+            "/oa/audio/speech",
+            post(|| async { vec![0u8; 4800] }),
+        );
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let oa = format!("http://{}/oa", l.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+    let (upstream, log) = fake_upstream(Some("acct-1~dot-2")).await;
+
+    let dir = std::env::temp_dir().join(format!("dotvoice-handoff-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let exp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        + 3600;
+    let jwt = format!(
+        "a.{}.s",
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(format!(r#"{{"exp":{exp}}}"#))
+    );
+    let auth = dir.join("web-session.json");
+    std::fs::write(&auth, format!(r#"{{"access_token":"{jwt}"}}"#)).unwrap();
+    // SAFETY: этот тест один читает и пишет эту переменную.
+    unsafe { std::env::set_var("DV_HANDOFF_KEY", "k") };
+    let rt = dotvoice::runtime::Runtime::in_memory(
+        dotvoice::config::Config::parse(&format!(
+            r#"
+engine = "pipeline"
+[chatgpt]
+auth_kind = "web"
+auth_file = "{}"
+dot_id = "acct-1~dot-2"
+stun = "stun:127.0.0.1:9"
+upstream = "{upstream}"
+[pipeline.stt]
+provider = "openai"
+base_url = "{oa}"
+api_key_env = "DV_HANDOFF_KEY"
+[pipeline.llm]
+provider = "openai"
+base_url = "{oa}"
+api_key_env = "DV_HANDOFF_KEY"
+[pipeline.tts]
+provider = "openai"
+base_url = "{oa}"
+api_key_env = "DV_HANDOFF_KEY"
+"#,
+            auth.display()
+        ))
+        .unwrap(),
+    );
+    let (io, mut ch) = dotvoice::engine::channels();
+    let call = dotvoice::engine::spawn(CallParams::new(Arc::clone(&rt), "test"), io);
+    let mic = ch.mic_tx.clone();
+    let feeder = tokio::spawn(async move {
+        let mut pcm = dotvoice::dsp::tone(440.0, 1000, 16_000, 0.3);
+        pcm.extend(vec![0i16; 16_000 * 60]);
+        for c in pcm.chunks(1280) {
+            if mic.send(c.to_vec()).await.is_err() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(80)).await;
+        }
+    });
+    let mut spk = ch.spk_rx;
+    tokio::spawn(async move { while spk.recv().await.is_some() {} });
+
+    let mut seen = vec![];
+    tokio::time::timeout(Duration::from_secs(40), async {
+        loop {
+            let ev = ch.evt_rx.recv().await.expect("events closed");
+            assert!(!matches!(ev, ServerMsg::End { .. }), "hung up: {seen:?}");
+            let done = matches!(&ev, ServerMsg::FollowUp { .. })
+                && seen.iter().any(|e| matches!(e, ServerMsg::Ready { engine } if engine == "chatgpt_dot"));
+            seen.push(ev);
+            if done {
+                break;
+            }
+        }
+    })
+    .await
+    .expect("no chatgpt_dot");
+    assert_eq!(
+        seen.last(),
+        Some(&ServerMsg::FollowUp { seconds: 60, question: 60 })
+    );
+    let _ = ch.stop_tx.send(true);
+    tokio::time::timeout(Duration::from_secs(10), call).await.unwrap().unwrap();
+    feeder.abort();
+    wait_stop(&log).await;
+    std::fs::remove_dir_all(&dir).ok();
+    let log = log.lock().unwrap().join("\n");
+    assert!(log.contains("/rtc_test/attach") && log.contains("/rtc_test/stop"), "{log}");
+    // Следующий разговор снова ведёт обычный движок.
+    assert_eq!(rt.engine_override(), None);
+}
+
+/// Чем кладут трубку.
+#[derive(Debug, Clone, Copy)]
+enum Hangup {
+    Button,
+    /// Слово внутри потока разговора (`in_turn`, прошивка dot2.4).
+    WordInTurn,
+    /// Слово из паузы, когда Echo уже открыла под него сессию.
+    WordWithSession,
+}
+
+/// Разговор с Dots на колонке: синее кольцо, пока соединяемся, зелёное в
+/// разговоре; после кнопки свет гаснет сразу и звучит сигнал «трубка положена».
+async fn dots_call_ends(by: Hangup) {
+    use futures_util::{SinkExt, StreamExt};
+    use serde_json::{Value, json};
+    use tokio_tungstenite::{connect_async, tungstenite::Message};
+    let (upstream, log) = fake_upstream(Some("acct-1~dot-2")).await;
+    let dir = std::env::temp_dir().join(format!("dotvoice-ring-{by:?}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let exp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        + 3600;
+    let jwt = format!(
+        "a.{}.s",
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(format!(r#"{{"exp":{exp}}}"#))
+    );
+    let auth = dir.join("web-session.json");
+    std::fs::write(&auth, format!(r#"{{"access_token":"{jwt}"}}"#)).unwrap();
+    let rt = dotvoice::runtime::Runtime::in_memory(
+        dotvoice::config::Config::parse(&format!(
+            "engine = \"chatgpt_dot\"\n[assistant]\nstate_dir = \"{d}\"\n[control]\nmode_file = \"{d}/mode\"\n\
+             [chatgpt]\nauth_kind = \"web\"\nauth_file = \"{}\"\ndot_id = \"acct-1~dot-2\"\n\
+             stun = \"stun:127.0.0.1:9\"\nupstream = \"{upstream}\"\n",
+            auth.display(),
+            d = dir.display()
+        ))
+        .unwrap(),
+    );
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let section = dotvoice::config::EdgeSection {
+        listen: format!("127.0.0.1:{port}"),
+        ..Default::default()
+    };
+    tokio::spawn(dotvoice::edge::serve(Arc::new(section), rt));
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let (mut ctl, _) = connect_async(format!("ws://127.0.0.1:{port}/control")).await.unwrap();
+    ctl.send(Message::text(
+        json!({"type": "register", "device_id": "echo5", "capabilities": ["oww_local_only"]}).to_string(),
+    ))
+    .await
+    .unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let (mut data, _) = connect_async(format!("ws://127.0.0.1:{port}/data")).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    let (ctl_tx, mut ctl_rx) = ctl.split();
+    let mut ctl_tx = ctl_tx;
+    let mut anim = async |what: &str, ok: &dyn Fn(&Value) -> bool| -> Value {
+        tokio::time::timeout(Duration::from_secs(20), async {
+            loop {
+                if let Some(Ok(Message::Text(t))) = ctl_rx.next().await {
+                    let v: Value = serde_json::from_str(t.as_str()).unwrap();
+                    if v["type"] == "led_anim" && ok(&v["anim"]) {
+                        return v["anim"].clone();
+                    }
+                }
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("no ring: {what}"))
+    };
+    let press = |down: bool| Message::text(json!({"type": "button", "down": down}).to_string());
+    for d in [true, false] {
+        ctl_tx.send(press(d)).await.unwrap();
+    }
+    anim("blue", &|a| a["pattern"] == "solid" && a["colors"][0][2] == 255).await;
+    let green = anim("green", &|a| a["colors"][0][1] == 200).await;
+    assert_eq!(green["pattern"], "solid", "свой сигнал — не речь");
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    // Кадры до отбоя (сигнал соединения и тишина) не считаем.
+    while let Ok(Some(_)) = tokio::time::timeout(Duration::from_millis(5), data.next()).await {}
+
+    let t = std::time::Instant::now();
+    let score = json!({"type": "oww_wake", "score": 0.99, "threshold": 0.9});
+    match by {
+        Hangup::Button => {
+            for d in [true, false] {
+                ctl_tx.send(press(d)).await.unwrap();
+            }
+        }
+        Hangup::WordInTurn => {
+            let mut w = score;
+            w["in_turn"] = json!(true);
+            // Второе срабатывание, пока трубка кладётся, нового звонка не начинает.
+            for _ in 0..2 {
+                ctl_tx.send(Message::text(w.to_string())).await.unwrap();
+            }
+            // Третий микрофон — уже с сессией: так 21.12.2026 после отбоя сам
+            // начался новый разговор.
+            w["in_turn"] = json!(false);
+            w["session"] = json!(8);
+            ctl_tx.send(Message::text(w.to_string())).await.unwrap();
+        }
+        Hangup::WordWithSession => {
+            let mut w = score;
+            w["session"] = json!(7);
+            ctl_tx.send(Message::text(w.to_string())).await.unwrap();
+        }
+    }
+    anim("off", &|a| a["pattern"] == "off").await;
+    assert!(t.elapsed() < Duration::from_secs(1), "{:?}", t.elapsed());
+    // Сигнал конца, потом EOS (0x03).
+    let mut loud = 0;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while let Some(Ok(m)) = data.next().await {
+            if let Message::Binary(b) = m {
+                if b[0] == 0x03 {
+                    break;
+                }
+                let pcm: Vec<i16> =
+                    b[1..].chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect();
+                loud += usize::from(b[0] == 0x02 && dotvoice::dsp::rms(&pcm) > 0.005);
+            }
+        }
+    })
+    .await
+    .expect("no EOS");
+    assert!(loud >= 3, "нет сигнала конца: {loud}");
+    wait_stop(&log).await;
+    let again = tokio::time::timeout(
+        Duration::from_millis(700),
+        anim("again", &|a| a["pattern"] != "off"),
+    );
+    assert!(again.await.is_err(), "после отбоя начался новый звонок");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dots_call_ends_by_button() {
+    dots_call_ends(Hangup::Button).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dots_call_ends_by_the_wake_word_in_turn() {
+    dots_call_ends(Hangup::WordInTurn).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dots_call_ends_by_the_wake_word_with_a_session() {
+    dots_call_ends(Hangup::WordWithSession).await;
 }

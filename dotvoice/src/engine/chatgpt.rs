@@ -397,12 +397,19 @@ pub async fn run(cfg: Arc<ChatGptConfig>, params: CallParams, io: &mut EngineIo)
         }
     }
     if let Some((dot, call)) = &dot_call {
-        match signaling::dot_post(&http, &auth, &session, dot, call, "stop").await {
-            Ok(st) => tracing::info!(status = st, "dot stop"),
-            Err(e) => tracing::warn!("dot stop: {e:#}"),
-        }
+        // stop идёт 3–6 с: в фоне, иначе колонка всё это время горит, будто
+        // звонок ещё идёт, и человек жмёт кнопку снова.
+        let (dot, call) = (dot.clone(), call.clone());
+        tokio::spawn(async move {
+            match signaling::dot_post(&http, &auth, &session, &dot, &call, "stop").await {
+                Ok(st) => tracing::info!(status = st, "dot stop"),
+                Err(e) => tracing::warn!("dot stop: {e:#}"),
+            }
+            let _ = pc.close().await;
+        });
+    } else {
+        let _ = pc.close().await;
     }
-    let _ = pc.close().await;
     let _ = io.evt_tx.send(ServerMsg::End { reason: end_reason }).await;
     Ok(())
 }

@@ -5,7 +5,7 @@
 #
 # Нужно: curl, tar, bzip2, make; компилятор zig (python3 -m pip install ziglang).
 # Удобно в том же образе, что и dotvoice (Mac, Docker):
-#   docker run --rm -v "$PWD":/work dotvoice-arm-builder:local sh -c \
+#   docker run --rm -v "$PWD":/work dotvoice-builder sh -c \
 #     'apt-get update -qq && apt-get install -y -qq bzip2 && sh tools/build-dropbear-arm.sh'
 # (bzip2 в образе по умолчанию нет — без него tar не распакует .tar.bz2.)
 # Результат: bin/dropbear-armv7 и bin/dropbear-armv7.sha256.

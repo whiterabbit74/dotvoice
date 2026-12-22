@@ -230,7 +230,7 @@ pub struct Wake {
     pub floor: f64,
     /// Слово прозвучало поверх звука колонки (порог barge-in).
     pub barge: bool,
-    /// call | in_call | night | assistant_off | ring_dismissed — что сделала
+    /// call | in_call | hangup (слово положило трубку Dots) | night | assistant_off | ring_dismissed — что сделала
     /// колонка; near — почти-срабатывание (оценка от 0.3 до порога), clip — звук
     /// срабатывания, записанного строкой раньше.
     pub action: String,

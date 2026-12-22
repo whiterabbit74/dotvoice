@@ -39,6 +39,14 @@ only talk. To get commands too, put another engine on the action button
   then `attach` and `stop`.
 - `[chatgpt] dot_id` is the part of the Dot's page address after `/dots/`, in the form
   `<account_id>~<dot_id>`.
+- "Call Dots" ("connect me to Dots"): the speaker says it is calling and hands this same
+  conversation to the Dot; the everyday engine stays as it is. Works from `pipeline`,
+  `gemini_live` and `openai_realtime` (tool `call_dots`) once `dot_id` is set. Hang up with
+  the button, a minute of silence or the wake word (during the call only the author's firmware
+  build dot2.4 listens for it, and that build is not published yet) (`[assistant] follow_up.chatgpt_dot`, seconds); the longest
+  call is `[edge] max_dot_call_s` (2 hours).
+- The speaker has its own sign-in: `tools/chatgpt-login.sh push` makes a separate session
+  that your browser and Codex CLI don't touch. Sign in to the account that owns the Dot.
 - Protocol: [PROTOCOLS.md](PROTOCOLS.md), section 6.
 
 ## gemini_live: Gemini Live API with an AI Studio key

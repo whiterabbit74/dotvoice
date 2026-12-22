@@ -29,6 +29,7 @@ pub mod notify;
 pub mod pacer;
 pub mod proto;
 pub mod radio;
+pub mod ring;
 pub mod runtime;
 pub mod search;
 pub mod settings;

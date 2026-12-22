@@ -119,7 +119,7 @@ print(f"wakes: {len(wakes)}, phrases in the journal: {len(journal)}"
 for m, n in Counter(w.get("model", "?") for w in wakes).most_common():
     print(f"  model {m}: {n}")
 c = Counter(k for _, k, _, _ in rows)
-for k in ("words", "no words", "no turn", "in_call", "night", "assistant_off", "ring_dismissed"):
+for k in ("words", "no words", "no turn", "in_call", "hangup", "night", "assistant_off", "ring_dismissed"):
     if c[k]:
         sc = sorted(w["score"] for w, kk, _, _ in rows if kk == k)
         print(f"  {k:<15}{c[k]:>4}   score min {sc[0]:.3f}  median {sc[len(sc) // 2]:.3f}")

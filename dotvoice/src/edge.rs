@@ -20,11 +20,12 @@
 //! OTA, Wi-Fi, Home Assistant ESPHome. Для них нужен полный контроллер.
 
 use crate::call_window::CallWindow;
-use crate::config::EdgeSection;
+use crate::config::{EdgeSection, EngineKind};
 use crate::echo::{self, EchoMeter};
 use crate::engine::{self, CallParams, Command};
 use crate::pacer::{self, Pacer};
 use crate::proto::ServerMsg;
+use crate::ring::{self, Ring};
 use crate::runtime::{DeviceEvent, Runtime};
 use anyhow::{Context, Result};
 use futures_util::{SinkExt, StreamExt};
@@ -107,6 +108,10 @@ fn ignored_wake_led(why: &str) -> Value {
         "pattern": "pulse", "colors": [c], "periodMs": 1200, "ttlSec": 2}})
 }
 
+/// Echo слушает слово несколькими микрофонами: одно «Хей Джарвис» приходит до
+/// трёх раз. Повтор после отбоя словом — не просьба начать новый разговор.
+const SAME_WORD: Duration = Duration::from_secs(2);
+
 #[derive(Default)]
 struct DeviceState {
     device_id: String,
@@ -134,6 +139,8 @@ struct DeviceState {
     music_run: u64,
     /// Горит «пропущенный звонок».
     missed: bool,
+    /// Когда слово положило трубку Dots (SAME_WORD).
+    word_hangup: Option<Instant>,
     /// Связь «динамик → микрофон» после эхоподавления (crate::echo), между звонками.
     echo_coupling: Option<f32>,
     /// Echo работает в приватном режиме (listen_state="local"): нужен mic_start
@@ -162,6 +169,8 @@ struct ActiveCall {
     beam_locked: bool,
     /// Начало сессии 0x07 ещё копится, чтобы срезать хвост слова (WakeTrim).
     trim: Option<WakeTrim>,
+    /// На линии Dots: слово кладёт трубку, а не просит замолчать.
+    dots: bool,
 }
 
 struct Edge {
@@ -439,6 +448,7 @@ impl Edge {
                 "register" => self.on_register(&v).await,
                 "oww_wake" => {
                     let session = v.get("session").and_then(|s| s.as_u64()).map(|s| s as u32);
+                    let in_turn = v.get("in_turn").and_then(|x| x.as_bool()).unwrap_or(false);
                     // Оценка слова, порог, шум и «играла ли колонка»: по ним
                     // подбирают порог (ложные срабатывания, docs/listening.md EchoMuse).
                     let num = |k: &str| v.get(k).and_then(|x| x.as_f64()).unwrap_or(-1.0);
@@ -458,9 +468,10 @@ impl Edge {
                         floor = wake.floor,
                         barge = wake.barge,
                         ?session,
+                        in_turn,
                         "edge: wake"
                     );
-                    self.clone().on_wake(session, wake).await;
+                    self.clone().on_wake(session, in_turn, wake).await;
                 }
                 "button" => self.clone().on_button(&v).await,
                 "listen_state" => {
@@ -588,9 +599,9 @@ impl Edge {
             "type": "ack",
             "device_id": id,
             "features": if clips {
-                json!(["listen_session", "output_chain", "wake_clip"])
+                json!(["listen_session", "output_chain", "wake_in_turn", "wake_clip"])
             } else {
-                json!(["listen_session", "output_chain"])
+                json!(["listen_session", "output_chain", "wake_in_turn"])
             }
         }))
         .await;
@@ -677,7 +688,54 @@ impl Edge {
 
     /// Срабатывание слова. `wake` (оценка от Echo) пишется в wakes.jsonl
     /// вместе с тем, что колонка сделала: см. crate::journal::Wake.
-    async fn on_wake(self: Arc<Self>, session: Option<u32>, mut wake: crate::journal::Wake) {
+    /// `in_turn` — слово услышано внутри идущего разговора, сессии у него нет:
+    /// нового звонка оно не начинает.
+    async fn on_wake(
+        self: Arc<Self>,
+        session: Option<u32>,
+        in_turn: bool,
+        mut wake: crate::journal::Wake,
+    ) {
+        // На линии Dots слово кладёт трубку, ночью и при выключенном ассистенте тоже.
+        let (dots, repeat) = {
+            let mut d = self.dev.lock().await;
+            let repeat = d.word_hangup.is_some_and(|t| t.elapsed() < SAME_WORD);
+            let dots = matches!(&d.call, Some(c) if c.dots);
+            if dots && !repeat {
+                d.word_hangup = Some(Instant::now());
+            }
+            (dots, repeat)
+        };
+        if dots || repeat {
+            if !repeat {
+                self.hangup("wake").await;
+                wake.action = "hangup".into();
+                self.rt.journal.wake(&wake);
+            }
+            if let Some(s) = session {
+                self.send_control(json!({"type": "listen_close", "session": s, "reason": "hangup"}))
+                    .await;
+                // Открывая сессию, Echo сама зажгла кольцо.
+                self.send_control(json!({"type": "led_anim", "anim": {"pattern": "off"}}))
+                    .await;
+            }
+            return;
+        }
+        if in_turn {
+            // Замолчи — движку; трубка уже кладётся или звонка нет — ничего.
+            let live = match &self.dev.lock().await.call {
+                Some(c) if !*c.stop_tx.borrow() => {
+                    let _ = c.cmd_tx.try_send(Command::Interrupt);
+                    true
+                }
+                _ => false,
+            };
+            if live {
+                wake.action = "in_call".into();
+                self.rt.journal.wake(&wake);
+            }
+            return;
+        }
         // Звенит будильник или ассистент выключен: слово только гасит/игнорируется.
         let ringing = self.stop_ring().await;
         self.clear_missed().await;
@@ -1170,6 +1228,8 @@ impl Edge {
             stop_tx,
             ..
         } = ch;
+        // До d.call: кнопка сразу после начала звонка иначе теряется.
+        let mut stop_rx = stop_tx.subscribe();
         let last_voice = Arc::new(std::sync::Mutex::new(Instant::now()));
         let speaker_cmd = cmd_tx.clone();
         let echo = {
@@ -1193,6 +1253,7 @@ impl Edge {
                 echo,
                 beam_locked: false,
                 trim: session.map(|_| WakeTrim::new()),
+                dots: false,
             });
         }
         self.duck(true).await;
@@ -1208,9 +1269,7 @@ impl Edge {
             self.send_control(json!({"type": "mic_start", "lock_mic": true}))
                 .await;
         }
-        self.send_control(json!({"type": "led_anim", "anim": {
-            "pattern": "solid", "colors": [[0, 120, 255]], "listening": true, "ttlSec": 30}}))
-            .await;
+        self.send_control(Ring::START.anim()).await;
         let mut params = CallParams::new(Arc::clone(&self.rt), &device_id);
         params.trigger = trigger.to_string();
         params.wake_model = Some(self.cfg.wake_model.clone());
@@ -1223,7 +1282,6 @@ impl Edge {
         let task = engine::spawn(params, io);
 
         let edge = Arc::clone(&self);
-        let mut stop_rx = stop_tx.subscribe();
         tokio::spawn(async move {
             let cfg = &edge.cfg;
             let mut pacer = Pacer::new(cfg.jitter_ms);
@@ -1253,6 +1311,12 @@ impl Edge {
             let mut last_audible: Option<Instant> = None;
             // Движок проверяет, не человек ли заговорил: ответ тише.
             let mut ducked = false;
+            // Что показывает кольцо, и когда последний раз звучал голос (свой
+            // сигнал соединения голосом не считается).
+            let mut ring = Ring::START;
+            let mut last_speech: Option<Instant> = None;
+            let mut tone_until = started;
+            let mut dots = false;
             let reason: String = loop {
                 tokio::select! {
                     _ = stop_rx.changed() => break "stopped".into(),
@@ -1266,6 +1330,7 @@ impl Edge {
                             // Перебили: выбросить и свой буфер, и то, что уже ушло
                             // в Echo, иначе оно доигрывает поверх нового вопроса.
                             pacer.clear();
+                            last_speech = None;
                             edge.send_control(json!({"type": "speaker_flush"})).await;
                         }
                         ServerMsg::SpeakerDuck { on } => ducked = on,
@@ -1283,11 +1348,27 @@ impl Edge {
                             if state != "listening" { *last_voice.lock().unwrap() = Instant::now(); }
                             window.on_state(&state);
                         }
-                        ServerMsg::Ready { engine } => tracing::info!(
-                            %engine,
-                            "{}",
-                            crate::tr!("edge: движок готов", "edge: engine ready")
-                        ),
+                        ServerMsg::Ready { engine } => {
+                            tracing::info!(
+                                %engine,
+                                "{}",
+                                crate::tr!("edge: движок готов", "edge: engine ready")
+                            );
+                            if engine == EngineKind::ChatgptDot.as_str() {
+                                let max = Duration::from_secs(cfg.max_dot_call_s as u64);
+                                window.restart_limit(Instant::now(), max);
+                                dots = true;
+                                if let Some(c) = &mut edge.dev.lock().await.call {
+                                    c.dots = true;
+                                }
+                                let tone = ring::dots_tone(true);
+                                tone_until = Instant::now()
+                                    + Duration::from_millis(tone.len() as u64 / 48)
+                                    + echo_lead
+                                    + pacer::PERIOD * 2;
+                                pacer.feed(&tone);
+                            }
+                        }
                         ServerMsg::FollowUp { seconds, question: q } => {
                             window.on_follow_up(Duration::from_secs(seconds as u64), Duration::from_secs(q as u64));
                         }
@@ -1307,6 +1388,9 @@ impl Edge {
                             echo_loop.lock().unwrap().on_speaker(rms);
                             if rms > echo::AUDIBLE_RMS {
                                 last_audible = Some(Instant::now());
+                                if Instant::now() >= tone_until {
+                                    last_speech = last_audible;
+                                }
                             }
                             edge.send_data(pacer::speaker_frame(&period)).await;
                             sent += 1;
@@ -1327,10 +1411,12 @@ impl Edge {
                         }
                         let now = Instant::now();
                         let step = window.tick(now, playing, *last_voice.lock().unwrap());
-                        if let Some(dim) = step.dim {
-                            let c = if dim { [0, 30, 70] } else { [0, 120, 255] };
-                            edge.send_control(json!({"type": "led_anim", "anim": {
-                                "pattern": "solid", "colors": [c], "listening": true, "ttlSec": 30}})).await;
+                        let speaking = last_speech
+                            .is_some_and(|t| now < t + echo_lead + ring::SPEECH_HOLD);
+                        let want = Ring::new(speaking, window.thinking(), window.dimmed(), dots);
+                        if want != ring {
+                            ring = want;
+                            edge.send_control(ring.anim()).await;
                         }
                         if let Some(r) = step.close {
                             if r == "follow_up_end" {
@@ -1350,12 +1436,18 @@ impl Edge {
                         }
                     }
                     _ = led_refresh.tick() => {
-                        let c = if window.dimmed() { [0, 30, 70] } else { [0, 120, 255] };
-                        edge.send_control(json!({"type": "led_anim", "anim": {
-                            "pattern": "solid", "colors": [c], "listening": true, "ttlSec": 30}})).await;
+                        edge.send_control(ring.anim()).await;
                     }
                 }
             };
+            // Свет гаснет сразу, движок может останавливаться ещё до 3 с.
+            edge.send_control(json!({"type": "led_anim", "anim": {"pattern": "off"}}))
+                .await;
+            if dots {
+                for f in ring::dots_tone_frames(false) {
+                    edge.send_data(pacer::speaker_frame(&f)).await;
+                }
+            }
             edge.send_data(vec![pacer::SPEAKER_EOS]).await;
             if let Some(g) = voice_lev.take_fixed() {
                 crate::loudness::remember(&edge.rt.state, &voice_key, g);

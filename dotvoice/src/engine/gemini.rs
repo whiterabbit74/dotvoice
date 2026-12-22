@@ -416,11 +416,10 @@ pub async fn run(cfg: Arc<GeminiConfig>, params: CallParams, io: &mut EngineIo) 
     };
     let rt = Arc::clone(&params.rt);
     let lang = rt.lang2();
-    let toolbox = Arc::new(Toolbox::new(
-        Arc::clone(&rt),
-        &params.device_id,
-        s.home_assistant_tool,
-    ));
+    let toolbox = Arc::new(
+        Toolbox::new(Arc::clone(&rt), &params.device_id, s.home_assistant_tool)
+            .with_handoff(&params.handoff),
+    );
     let url = format!("{}?key={key}", s.url);
     let (ws, _) = tokio::time::timeout(
         Duration::from_secs(15),

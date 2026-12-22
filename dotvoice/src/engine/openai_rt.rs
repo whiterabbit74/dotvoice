@@ -123,7 +123,8 @@ pub async fn run(cfg: Arc<RealtimeConfig>, params: CallParams, io: &mut EngineIo
             &params.device_id,
             cfg.section.home_assistant_tool,
         )
-        .with_web_search(cfg.section.web_search),
+        .with_web_search(cfg.section.web_search)
+        .with_handoff(&params.handoff),
     );
     // Инструменты (поиск — секунды) выполняются отдельно, чтобы не стоял
     // приём звука и событий.

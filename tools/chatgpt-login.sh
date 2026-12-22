@@ -37,7 +37,7 @@ echo "saved $OUT"
 
 [ "${1:-}" = push ] || { echo "upload it: tools/chatgpt-login.sh push (or tools/provision.sh install)"; exit 0; }
 need_echo
-remote "mkdir -p /data/local/etc/dotvoice && umask 077 && cat > $DST.tmp && chmod 600 $DST.tmp && mv $DST.tmp $DST" < "$OUT" \
+remote "mkdir -p /data/local/etc/dotvoice && umask 077 && cat > $DST.tmp && chmod 600 $DST.tmp && { [ ! -f $DST ] || cp -p $DST $DST.prev; } && mv $DST.tmp $DST" < "$OUT" \
   || die "upload to $ECHO failed"
 echo "uploaded to $ECHO:$DST: the next conversation uses it (no restart needed)"
 echo "config: [chatgpt] auth_kind = \"codex\", auth_file = \"$DST\""

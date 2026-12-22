@@ -39,6 +39,9 @@ pub enum Intent {
     Recall,
     /// None = вернуть движок по умолчанию.
     SwitchEngine(Option<EngineKind>),
+    /// «Позвони dots»: этот же разговор продолжает ChatGPT Dot, следующий
+    /// снова ведёт обычный движок.
+    CallDot,
     Assistant(bool),
     /// Запустить музыку по запросу (Spotify или Music Assistant).
     PlayMusic(String),
@@ -447,6 +450,38 @@ fn engine_alias(t: &str) -> Option<Option<EngineKind>> {
         .map(|(_, k)| *k)
 }
 
+/// «Позвони dots», «соедини меня с дотсом», «call Dots», «включи режим dots».
+/// Распознавание пишет название по-разному, поэтому список написаний точный:
+/// «позвони доценту» сюда не попадает.
+fn call_dot(t: &str) -> bool {
+    // Так распознавание услышало «позвони dots» 21.12.2026.
+    if t == "позвони тоже" {
+        return true;
+    }
+    let Some(rest) = starts(
+        t,
+        &[
+            "позвони", "набери", "соедини", "свяжи", "вызови", "включи", "call", "dial",
+            "connect", "ring",
+        ],
+    ) else {
+        return false;
+    };
+    let mut named = false;
+    for w in rest.split_whitespace() {
+        match w {
+            "dot" | "dots" | "дот" | "доту" | "дота" | "дотом" | "доты" | "дотам" | "дотс"
+            | "дотсу" | "дотса" | "дотсом" | "дотсам" | "дотз" | "доц" | "доцу" | "доцс"
+            | "доттс" | "додс" => named = true,
+            "в" | "на" | "с" | "со" | "s" | "мне" | "меня" | "нас" | "пожалуйста" | "режим"
+            | "работы" | "через" | "чат" | "джипити" | "chatgpt" | "gpt" | "my" | "me" | "to"
+            | "the" | "with" | "please" | "up" => {}
+            _ => return false,
+        }
+    }
+    named
+}
+
 pub fn parse(text: &str) -> Option<Intent> {
     let t = normalize(text);
     if t.is_empty() {
@@ -575,6 +610,10 @@ pub fn parse(text: &str) -> Option<Intent> {
         if has(&t, &["включи", "turn on", "enable"]) {
             return Some(Intent::Assistant(true));
         }
+    }
+
+    if call_dot(&t) {
+        return Some(Intent::CallDot);
     }
 
     // Выбор движка.
@@ -1221,6 +1260,36 @@ mod tests {
         assert_eq!(parse("Расскажи анекдот про таймер"), None);
         assert_eq!(parse("Почему небо голубое"), None);
         assert_eq!(parse("Говори тише когда я сплю, пожалуйста, ладно"), None);
+    }
+
+    #[test]
+    fn call_dot_phrases() {
+        for p in [
+            "Позвони dots",
+            "Позвони тоже.",
+            "Позвони в Dots.",
+            "Позвони дотсу, пожалуйста",
+            "Соедини меня с дотс",
+            "Набери Dot's",
+            "Включи режим работы через Dots",
+            "Call Dots",
+            "Connect me to dots",
+        ] {
+            assert_eq!(parse(p), Some(Intent::CallDot), "{p}");
+        }
+        for p in [
+            "Позвони доценту",
+            "Позвони маме",
+            "Позвони",
+            "Включи Dots and Loops",
+            "Что такое dots",
+        ] {
+            assert_ne!(parse(p), Some(Intent::CallDot), "{p}");
+        }
+        assert_eq!(
+            parse("Переключись на дот"),
+            Some(Intent::SwitchEngine(Some(EngineKind::ChatgptDot)))
+        );
     }
 
     #[test]

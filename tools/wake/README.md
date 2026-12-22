@@ -99,7 +99,11 @@ stay silent on the second before it goes on the speaker.
 
 The report also gives each clip its burst: how far its loudest 80 ms rises over the room, in
 dB (after the slash, the third loudest). The wake word said to the speaker is a burst of
-speech; clicks and hum that the model scores are quiet. Only shown: the speaker does not use it.
+speech; clicks and hum that the model scores are quiet. With the dot2 firmware's `[edge.device_config] wakeBurstDb` (dB, 0 = off) the speaker
+uses it too: a crossing whose third loudest frame of the 2 s before the scored frame is
+under that over the room does not open a turn, and its clip comes in as a near miss scored
+over the threshold. On the author's speaker 30 real wakes were 19–32 dB, a click that woke
+it 4.9; it runs at 12.
 
 `verifier.py` trains on the labelled clips too: the windows around the scored frame of each
 wake are positives, every window of the other clips is a negative. Every fourth clip is held

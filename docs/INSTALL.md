@@ -156,10 +156,12 @@ your phone or computer (same Wi-Fi); the browser remembers it.
 | Do | Expect |
 |---|---|
 | Say "Hey Jarvis" | The ring lights up at once; start talking |
+| Watch the ring | Steady: listening. Running round: thinking. Flickering with the voice: speaking. Dark: no conversation (music does not light it). Blue is the everyday assistant, green is Dots |
 | Ask something | The assistant answers within a few seconds |
 | Say "Hey Jarvis" while it answers | It stops and listens |
 | Stay silent | The ring goes off after about 25 s |
 | Press the action button during a conversation | It hangs up |
+| Say the wake word during a call to Dots | It hangs up (needs firmware build dot2.4, not published yet; otherwise use the button); with the everyday assistant the wake word means "be quiet" |
 | Open the link from `tools/provision.sh page` on your phone (same Wi-Fi) | The speaker's page: volume, radio, alarms, voice settings |
 | AirPlay to "Echo" from an iPhone | Music plays; the wake word still works |
 | Unplug the Echo and plug it back | The wake word works again within 3 minutes |

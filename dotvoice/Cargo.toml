@@ -36,6 +36,14 @@ axum = "0.8.9"
 
 # Echo Dot 2: 4×Cortex-A53, но обычно онлайн 1 ядро (docs/HARDWARE.md).
 # LTO и один codegen-unit: меньше бинарник и чуть быстрее; символы вырезаны.
+# Полная отладочная информация раздула target/debug до 56 ГБ за две недели.
+# Строк хватает для трассировки паник, зависимостям не нужны и они.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 lto = "fat"
 codegen-units = 1

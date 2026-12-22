@@ -56,6 +56,10 @@ async fn stt_openai(State(log): State<Log>, h: HeaderMap, body: Bytes) -> Json<V
         "multipart без файла"
     );
     log.lock().unwrap().push("stt:openai".into());
+    // Модель "stop-if-short": короткая запись — «Стоп.» (до 1,5 с WAV).
+    if b.contains("stop-if-short") && body.len() < 48_000 {
+        return Json(json!({"text": "Стоп."}));
+    }
     Json(json!({"text": "включи свет"}))
 }
 
@@ -480,6 +484,10 @@ async fn drive(cfg: Config, log: &Log, what: &str) -> Vec<String> {
             },
             _ = tokio::time::sleep(Duration::from_millis(100)) => {}
         }
+    }
+    // Звук мог прийти раньше, чем цикл дошёл до события.
+    while let Ok(ev) = ch.evt_rx.try_recv() {
+        speaking |= matches!(ev, ServerMsg::State { state } if state == "speaking");
     }
     let _ = ch.stop_tx.send(true);
     let _ = tokio::time::timeout(Duration::from_secs(5), task).await;
@@ -1097,8 +1105,8 @@ async fn pipeline_ignores_short_clicks() {
     let cfg = Config::parse(&pipeline_toml(&base, "openai")).unwrap();
     let (io, ch) = engine::channels();
     let task = engine::spawn(CallParams::new(Runtime::in_memory(cfg), "t"), io);
-    // Кадры по 80 мс; в четырёх первые 20 мс громкие — 80 мс «речи» всего.
-    for i in 0..30 {
+    // Кадры по 80 мс; в семи первые 20 мс громкие — 140 мс, но не подряд.
+    for i in 0..42 {
         let mut f = vec![0i16; 1280];
         if i % 6 == 1 {
             f[..320].copy_from_slice(&dotvoice::dsp::tone(440.0, 20, 16_000, 0.3)[..320]);
@@ -1117,4 +1125,53 @@ async fn pipeline_ignores_short_clicks() {
     );
     let _ = ch.stop_tx.send(true);
     let _ = tokio::time::timeout(Duration::from_secs(5), task).await;
+}
+
+/// «Стоп» хозяина — 120 мс громкого. После ответа он кладёт трубку, а другой
+/// такой же короткий кусок остаётся без ответа.
+#[tokio::test(flavor = "multi_thread")]
+async fn pipeline_hears_a_short_stop_after_an_answer() {
+    env();
+    let count = |log: &Log, what: &str| {
+        log.lock().unwrap().iter().filter(|l| l.starts_with(what)).count()
+    };
+    for (model, stops) in [("stop-if-short", true), ("gpt-4o-mini-transcribe", false)] {
+        let (base, log) = fake_http().await;
+        let toml = pipeline_toml(&base, "openai").replace("gpt-4o-mini-transcribe", model);
+        assert!(toml.contains(model));
+        let (io, mut ch) = engine::channels();
+        let rt = Runtime::in_memory(Config::parse(&toml).unwrap());
+        let task = engine::spawn(CallParams::new(rt, "t"), io);
+        let mic = ch.mic_tx.clone();
+        let say = async |ms: u32| {
+            let n = ms as usize * 16;
+            let mut pcm = dotvoice::dsp::tone(440.0, ms, 16_000, 0.3)[..n].to_vec();
+            pcm.resize(n + 16_000, 0);
+            for f in pcm.chunks(320) {
+                // После «стоп» звонок кончается раньше, чем тишина за словом.
+                let _ = mic.send(f.to_vec()).await;
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        };
+        say(1500).await;
+        // Ждём конца первого хода.
+        tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                if let Some(ServerMsg::Turn { .. }) = ch.evt_rx.recv().await {
+                    break;
+                }
+            }
+        })
+        .await
+        .expect("нет первого ответа");
+        while ch.spk_rx.try_recv().is_ok() {}
+        let llm = count(&log, "llm:answer");
+        say(120).await;
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        assert_eq!(count(&log, "stt:openai"), 2, "{model}: короткое не распознано");
+        assert_eq!(count(&log, "llm:answer"), llm, "{model}: ответ на короткое");
+        assert_eq!(task.is_finished(), stops, "{model}");
+        let _ = ch.stop_tx.send(true);
+        let _ = tokio::time::timeout(Duration::from_secs(5), task).await;
+    }
 }

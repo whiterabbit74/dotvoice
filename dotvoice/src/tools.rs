@@ -22,6 +22,8 @@ pub struct Toolbox {
     /// команда воспроизведения (у realtime-движков) или выполнена локальная
     /// команда (pipeline, `end_after_reply`).
     end_after_reply: AtomicBool,
+    /// Кому передать этот разговор (есть только внутри звонка).
+    handoff: Option<crate::engine::Handoff>,
     /// В этом ходе модель прочла чужой текст: поиск в интернете, MCP.
     /// Сбрасывается новой репликой владельца (`new_turn`).
     external: AtomicBool,
@@ -47,7 +49,7 @@ pub fn wrap_external(text: &str) -> String {
 /// Инструменты, которые меняют память и дом или будят телефон: после чужого
 /// текста в том же ходе только по новой просьбе владельца.
 fn needs_owner(name: &str) -> bool {
-    matches!(name, "remember" | "forget" | "run_scene" | "find_phone" | ha::TOOL_NAME)
+    matches!(name, "remember" | "forget" | "run_scene" | "find_phone" | "call_dots" | ha::TOOL_NAME)
 }
 
 const NEEDS_OWNER: &str = "Not done: this turn the model read outside data (a web page or \
@@ -72,6 +74,7 @@ impl Toolbox {
             ha_tool,
             web_tool: false,
             end_after_reply: AtomicBool::new(false),
+            handoff: None,
             external: AtomicBool::new(false),
         }
     }
@@ -105,6 +108,12 @@ impl Toolbox {
     /// Снять флаг end_after_reply. true = после этого ответа класть трубку.
     pub fn take_end_after_reply(&self) -> bool {
         self.end_after_reply.swap(false, Ordering::SeqCst)
+    }
+
+    /// Разрешить передать звонок другому движку («позвони dots»).
+    pub fn with_handoff(mut self, h: &crate::engine::Handoff) -> Self {
+        self.handoff = Some(h.clone());
+        self
     }
 
     /// Включить свой инструмент web_search (если есть ключ провайдера).
@@ -415,6 +424,7 @@ impl Toolbox {
             "stop_media" => Intent::Music(MusicAction::Stop),
             "sleep_timer" => Intent::SleepTimer(minutes("minutes").filter(|m| *m > 0)),
             "find_phone" => Intent::FindPhone,
+            "call_dots" => Intent::CallDot,
             "get_weather" => {
                 let days = a
                     .get("days")
@@ -590,6 +600,33 @@ impl Toolbox {
                     .collect::<Vec<_>>()
                     .join("; ")
                     + "."
+            }
+            Intent::CallDot => {
+                let ready = rt
+                    .engine(EngineKind::ChatgptDot)
+                    .and_then(|_| rt.cfg.chatgpt.check_auth_file());
+                if let Err(e) = ready {
+                    tracing::warn!("{}", crate::tr!("звонок в Dots: {e:#}", "calling Dots: {e:#}"));
+                    return if en {
+                        "Dots isn't set up on this speaker.".into()
+                    } else {
+                        "Дотс на колонке не настроен.".into()
+                    };
+                }
+                let Some(h) = &self.handoff else {
+                    return if en {
+                        "Dots can only be called in a conversation.".into()
+                    } else {
+                        "Позвонить в Дотс можно только из разговора.".into()
+                    };
+                };
+                h.set(EngineKind::ChatgptDot);
+                self.end_after_reply();
+                if en {
+                    "Calling Dots.".into()
+                } else {
+                    "Звоню в Дотс.".into()
+                }
             }
             Intent::SwitchEngine(k) => match rt.set_engine_override(k) {
                 Ok(()) => {
@@ -1155,6 +1192,16 @@ impl Toolbox {
             v.push(Spec {
                 name: "find_phone",
                 description: "A loud push to the owner's phone, to find the phone.",
+                params: obj(json!({}), &[]),
+            });
+        }
+        if self.handoff.is_some() && cfg.chatgpt.dot_id.is_some() {
+            v.push(Spec {
+                name: "call_dots",
+                description: "Connect this conversation to the user's ChatGPT Dot (\"Dots\"). \
+                    Call it when the user asks to call or connect to Dots (\"call Dots\", \
+                    \"позвони dots\"). Then say one short phrase that you are connecting: \
+                    the Dot takes over right after it.",
                 params: obj(json!({}), &[]),
             });
         }

@@ -41,6 +41,27 @@ pub struct EngineIo {
     pub stop_rx: watch::Receiver<bool>,
 }
 
+/// Просьба «позвони dots»: кто продолжит этот звонок, когда текущий движок
+/// договорит. Общая для инструментов движка и `run_call`.
+#[derive(Clone, Default)]
+pub struct Handoff(Arc<std::sync::Mutex<Option<EngineKind>>>);
+
+impl Handoff {
+    pub fn set(&self, kind: EngineKind) {
+        *self.0.lock().unwrap() = Some(kind);
+    }
+    pub fn pending(&self) -> bool {
+        self.0.lock().unwrap().is_some()
+    }
+    pub fn take(&self) -> Option<EngineKind> {
+        self.0.lock().unwrap().take()
+    }
+}
+
+/// Сколько тишины терпит звонок в Dots, если [assistant] follow_up про него
+/// молчит: это разговор, а не команда, и Dot может подолгу думать.
+const HANDOFF_SILENCE_S: u32 = 60;
+
 #[derive(Clone)]
 pub struct CallParams {
     pub device_id: String,
@@ -51,6 +72,7 @@ pub struct CallParams {
     /// owwModel колонки, если ход начат словом.
     pub wake_model: Option<String>,
     pub rt: Arc<Runtime>,
+    pub handoff: Handoff,
 }
 
 impl CallParams {
@@ -62,6 +84,7 @@ impl CallParams {
             trigger: String::new(),
             wake_model: None,
             rt,
+            handoff: Handoff::default(),
         }
     }
 }
@@ -314,41 +337,17 @@ pub async fn run_call(params: CallParams, mut io: EngineIo) {
         }
         tried_any = true;
 
-        // Подменяем канал событий, чтобы видеть, дошло ли до Ready.
-        let (tx, mut rx) = mpsc::channel::<ServerMsg>(64);
-        io.evt_tx = tx;
-        let ready = Arc::new(AtomicBool::new(false));
-        let fwd = {
-            let ready = Arc::clone(&ready);
-            let real = real_evt.clone();
-            let follow_up_s = rt.follow_up_s(kind);
-            let question_s = rt.follow_up_question_s(kind);
-            tokio::spawn(async move {
-                while let Some(m) = rx.recv().await {
-                    let is_ready = matches!(m, ServerMsg::Ready { .. });
-                    if is_ready {
-                        ready.store(true, Ordering::SeqCst);
-                    }
-                    if real.send(m).await.is_err() {
-                        break;
-                    }
-                    if is_ready {
-                        let _ = real
-                            .send(ServerMsg::FollowUp {
-                                seconds: follow_up_s,
-                                question: question_s,
-                            })
-                            .await;
-                    }
-                }
-            })
-        };
-        let res = engine.run(params.clone(), &mut io).await;
-        io.evt_tx = real_evt.clone();
-        let _ = tokio::time::timeout(std::time::Duration::from_secs(2), fwd).await;
+        let follow_up = (rt.follow_up_s(kind), rt.follow_up_question_s(kind));
+        let (res, ready) = run_watched(engine, &params, &mut io, &real_evt, follow_up).await;
         match res {
             Ok(()) => {
                 rt.mark_up_slot(slot);
+                let next = params.handoff.take();
+                if let Some(kind) = next
+                    && !*io.stop_rx.borrow()
+                {
+                    run_handoff(kind, &params, &mut io, &real_evt).await;
+                }
                 return;
             }
             Err(e) => {
@@ -377,7 +376,7 @@ pub async fn run_call(params: CallParams, mut io: EngineIo) {
                 // Посреди разговора на запасную — только если ход так и не
                 // удался (Failover) или кончился лимит у провайдера.
                 let failover = e.downcast_ref::<Failover>().is_some() || is_quota_error(&last_err);
-                let after_ready = ready.load(Ordering::SeqCst) && !failover;
+                let after_ready = ready && !failover;
                 talked = after_ready;
                 if !after_ready || is_auth_error(&last_err) {
                     rt.mark_down_slot(slot, &last_err);
@@ -425,6 +424,110 @@ pub async fn run_call(params: CallParams, mut io: EngineIo) {
     let _ = real_evt
         .send(ServerMsg::End {
             reason: reason.into(),
+        })
+        .await;
+}
+
+/// Запустить движок и переслать его события колонке. Второе значение — дошёл
+/// ли он до Ready. `follow_up` — окно тишины: обычное и после вопроса.
+async fn run_watched(
+    engine: Engine,
+    params: &CallParams,
+    io: &mut EngineIo,
+    real_evt: &mpsc::Sender<ServerMsg>,
+    follow_up: (u32, u32),
+) -> (anyhow::Result<()>, bool) {
+    // Подменяем канал событий, чтобы видеть, дошло ли до Ready.
+    let (tx, mut rx) = mpsc::channel::<ServerMsg>(64);
+    io.evt_tx = tx;
+    let ready = Arc::new(AtomicBool::new(false));
+    let fwd = {
+        let ready = Arc::clone(&ready);
+        let real = real_evt.clone();
+        let handoff = params.handoff.clone();
+        tokio::spawn(async move {
+            while let Some(m) = rx.recv().await {
+                // Звонок продолжит другой движок: трубку не класть.
+                if matches!(m, ServerMsg::End { .. }) && handoff.pending() {
+                    continue;
+                }
+                let is_ready = matches!(m, ServerMsg::Ready { .. });
+                if is_ready {
+                    ready.store(true, Ordering::SeqCst);
+                }
+                if real.send(m).await.is_err() {
+                    break;
+                }
+                if is_ready {
+                    let _ = real
+                        .send(ServerMsg::FollowUp {
+                            seconds: follow_up.0,
+                            question: follow_up.1,
+                        })
+                        .await;
+                    // ChatGPT может не прислать своё состояние сразу.
+                    let _ = real
+                        .send(ServerMsg::State {
+                            state: "listening".into(),
+                        })
+                        .await;
+                }
+            }
+        })
+    };
+    let res = engine.run(params.clone(), io).await;
+    io.evt_tx = real_evt.clone();
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(2), fwd).await;
+    (res, ready.load(Ordering::SeqCst))
+}
+
+/// «Позвони dots»: тот же звонок ведёт `kind`. Не вышло — сигнал о сбое и
+/// конец звонка: запасной движок тут не нужен, просили именно этот.
+async fn run_handoff(
+    kind: EngineKind,
+    params: &CallParams,
+    io: &mut EngineIo,
+    real_evt: &mpsc::Sender<ServerMsg>,
+) {
+    let rt = &params.rt;
+    let slot = crate::runtime::Slot::Kind(kind);
+    tracing::info!(
+        engine = kind.as_str(),
+        "{}",
+        crate::tr!("звонок передан другому движку", "the call is handed over to another engine")
+    );
+    // Пока соединяемся, окно тишины прежнего движка не должно закрыть звонок.
+    let state = |s: &str| ServerMsg::State { state: s.into() };
+    let _ = real_evt.send(state("thinking")).await;
+    // Хвост прежнего разговора новому движку не нужен.
+    while io.mic_rx.try_recv().is_ok() {}
+    let silence = rt
+        .cfg
+        .assistant
+        .follow_up
+        .get(kind.as_str())
+        .copied()
+        .unwrap_or(HANDOFF_SILENCE_S);
+    let (res, ready) = match rt.engine_for(slot) {
+        Ok(e) => run_watched(e, params, io, real_evt, (silence, silence)).await,
+        Err(e) => (Err(e), false),
+    };
+    let Err(e) = res else {
+        rt.mark_up_slot(slot);
+        return;
+    };
+    if *io.stop_rx.borrow() {
+        return;
+    }
+    let msg = format!("{e:#}");
+    rt.log_error(&rt.slot_label(slot), &msg);
+    let _ = real_evt.send(ServerMsg::Error { message: msg }).await;
+    if !ready {
+        notice::say(rt, Notice::Failed, &rt.lang2(), &io.spk_tx).await;
+    }
+    let _ = real_evt
+        .send(ServerMsg::End {
+            reason: "error".into(),
         })
         .await;
 }

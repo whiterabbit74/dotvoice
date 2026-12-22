@@ -88,7 +88,7 @@ sh /data/local/bin/edge-autostart.sh status
   - вход: `ssh root@ECHO_IP`;
   - копирование: только `scp -O file root@ECHO_IP:/data/local/bin/`. Новый scp по умолчанию ходит через SFTP, а его здесь нет;
   - перезагрузка: `busybox reboot`, потому что `/system/bin/reboot` не работает.
-- Сборка (Docker, образ dotvoice): `docker run --rm -v "$PWD":/work dotvoice-arm-builder:local sh -c 'apt-get update -qq && apt-get install -y -qq bzip2 && sh tools/build-dropbear-arm.sh'`.
+- Сборка (Docker): `sh tools/build-release.sh all`.
 
 ## Слово пробуждения: модель и порог
 

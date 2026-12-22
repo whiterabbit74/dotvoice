@@ -219,7 +219,9 @@ async fn many_calls_in_a_row() {
     let rt = rt("many", "");
     let port = serve(&rt).await;
     let mut ctl = control(port).await;
-    let _data = connect(port, "data").await;
+    // Echo читает звук всегда; без этого буфер сокета полон и звонок встаёт.
+    let mut data = connect(port, "data").await;
+    tokio::spawn(async move { while data.next().await.is_some() {} });
     let t0 = std::time::Instant::now();
     for i in 0..30 {
         send(&mut ctl, json!({"type": "oww_wake", "session": i})).await;

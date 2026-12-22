@@ -26,8 +26,6 @@ pub const END_MAX: Duration = Duration::from_secs(30);
 pub struct Tick {
     /// Закрыть звонок с этой причиной.
     pub close: Option<String>,
-    /// Кольцо надо перекрасить: `true` — приглушить, `false` — вернуть.
-    pub dim: Option<bool>,
 }
 
 #[derive(Debug)]
@@ -70,6 +68,12 @@ impl CallWindow {
         }
     }
 
+    /// Новый предел длины, считая от `now` (соединились с Dots).
+    pub fn restart_limit(&mut self, now: Instant, max_call: Duration) {
+        self.started = now;
+        self.max_call = max_call;
+    }
+
     /// Пришёл звук ответа.
     pub fn on_audio(&mut self) {
         self.answered = true;
@@ -97,8 +101,14 @@ impl CallWindow {
         self.ending = Some((reason, now));
     }
 
+    /// Окно продолжения вот-вот закроется.
     pub fn dimmed(&self) -> bool {
         self.dimmed
+    }
+
+    /// Ход в работе: распознавание или модель.
+    pub fn thinking(&self) -> bool {
+        self.thinking
     }
 
     pub fn question(&self) -> bool {
@@ -143,6 +153,7 @@ impl CallWindow {
         }
         // Пока звучит ответ или готовится следующий — не закрываем.
         if playing || self.thinking {
+            self.dimmed = false;
             return out;
         }
         let from = match self.speech_end {
@@ -152,10 +163,7 @@ impl CallWindow {
         let window = self.window();
         let quiet = now.saturating_duration_since(from);
         let near_end = self.in_follow_up() && quiet + DIM_BEFORE > window;
-        if near_end != self.dimmed {
-            self.dimmed = near_end;
-            out.dim = Some(near_end);
-        }
+        self.dimmed = near_end;
         if quiet > window {
             out.close = Some(if self.in_follow_up() { "follow_up_end" } else { "idle" }.into());
         }
@@ -248,12 +256,13 @@ mod tests {
         w.tick(t0, false, t0);
         let from = t0 + LEAD;
         // Окно 6.2 с; тускнеет после 4.2 с.
-        assert_eq!(w.tick(from + 4 * S, false, t0).dim, None);
-        assert_eq!(w.tick(from + 5 * S, false, t0).dim, Some(true));
+        w.tick(from + 4 * S, false, t0);
+        assert!(!w.dimmed());
+        w.tick(from + 5 * S, false, t0);
         assert!(w.dimmed());
-        assert_eq!(w.tick(from + 5 * S, false, t0).dim, None);
         // Человек заговорил — кольцо обратно.
-        assert_eq!(w.tick(from + 5 * S, false, from + 5 * S).dim, Some(false));
+        w.tick(from + 5 * S, false, from + 5 * S);
+        assert!(!w.dimmed());
     }
 
     #[test]
@@ -261,7 +270,8 @@ mod tests {
         let t0 = Instant::now();
         let mut w = window(t0);
         w.on_follow_up(5 * S, 10 * S);
-        assert_eq!(w.tick(t0 + 24 * S, false, t0).dim, None);
+        w.tick(t0 + 24 * S, false, t0);
+        assert!(!w.dimmed());
     }
 
     #[test]
@@ -275,6 +285,15 @@ mod tests {
         let mut w = window(t0);
         w.on_end("bye".into(), t0);
         assert_eq!(w.tick(t0 + 31 * S, true, t0).close.as_deref(), Some("bye"));
+    }
+
+    #[test]
+    fn dots_call_gets_its_own_limit() {
+        let t0 = Instant::now();
+        let mut w = window(t0);
+        w.restart_limit(t0 + 10 * S, 7200 * S);
+        assert_eq!(w.tick(t0 + 901 * S, true, t0).close, None);
+        assert_eq!(w.tick(t0 + 7211 * S, true, t0).close.as_deref(), Some("max_call"));
     }
 
     #[test]

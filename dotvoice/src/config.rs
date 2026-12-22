@@ -441,6 +441,19 @@ pub struct ChatGptSection {
     pub upstream: Option<String>,
 }
 
+impl ChatGptSection {
+    /// Файл входа на месте и читается (сам токен не проверяется).
+    pub fn check_auth_file(&self) -> Result<()> {
+        let p = self.auth_file.as_ref().ok_or_else(|| {
+            anyhow::anyhow!(crate::tr!(
+                "не задан [chatgpt] auth_file",
+                "[chatgpt] auth_file is not set"
+            ))
+        })?;
+        crate::auth::Auth::load(self.auth_kind, p).map(|_| ())
+    }
+}
+
 impl Default for ChatGptSection {
     fn default() -> Self {
         let s = SessionOptions::default();
@@ -951,6 +964,9 @@ pub struct EdgeSection {
     /// Повесить трубку после стольких секунд без речи.
     pub idle_s: u32,
     pub max_call_s: u32,
+    /// То же для звонка в ChatGPT Dot, от соединения: это долгий разговор по
+    /// подписке, а не платный API. Тишину по-прежнему закрывает follow_up.
+    pub max_dot_call_s: u32,
     pub lead_periods: usize,
     pub jitter_ms: u32,
     /// Ставить часы Echo по NTP (emOS грузится с 2010-м годом, а часы ставил
@@ -968,6 +984,7 @@ impl Default for EdgeSection {
             device_config: toml::Table::new(),
             idle_s: 25,
             max_call_s: 900,
+            max_dot_call_s: 7200,
             lead_periods: 4,
             jitter_ms: 80,
             ntp_servers: vec![

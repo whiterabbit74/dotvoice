@@ -189,6 +189,7 @@ wake_model = "hey_jarvis_v0.1"   # hey_jarvis_v0.1 | alexa_v0.1 | hey_mycroft_v0
 # wake_clips = 0
 idle_s = 25
 max_call_s = 900
+max_dot_call_s = 7200   # the same for a call to a ChatGPT Dot ("call Dots")
 lead_periods = 4
 jitter_ms = 80
 

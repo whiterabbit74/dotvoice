@@ -35,7 +35,11 @@ pub struct PipelineConfig {
 const CAND_CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 const PREROLL_MS: usize = 300;
 const BARGE_MS: u32 = 300;
-const FIRST_MIN_SPEECH_MS: u32 = 120;
+/// Короче — щелчок. «Стоп» хозяина — 100–120 мс громкого (записи 21.12.2026).
+const WORD_MIN_SPEECH_MS: u32 = 100;
+/// И звучит слово слитно: у «стоп» 100–120 мс подряд, у щелчков эха и стука
+/// не больше 40, сколько бы их ни набралось.
+const WORD_MIN_RUN_MS: u32 = 80;
 /// Блок VAD: 20 мс при 16 кГц.
 const VAD_BLOCK: usize = 320;
 /// Раундов модели на одну фразу: вызовы инструментов и pause_turn Claude.
@@ -73,13 +77,18 @@ struct TurnInput<'a> {
 }
 
 /// Запустить ход. `heard` — фраза уже распознана (проверка кандидата).
+/// `only_dismiss` — кусок короткий: слушаться, только если это «стоп», иначе
+/// промолчать, как будто его не было.
 async fn spawn_turn(
     i: TurnInput<'_>,
     audio: Vec<i16>,
     heard: Option<String>,
+    only_dismiss: bool,
     done: mpsc::Sender<Result<Option<TurnResult>, String>>,
 ) -> JoinHandle<()> {
-    let _ = i.evt.send(state("thinking")).await;
+    if !only_dismiss {
+        let _ = i.evt.send(state("thinking")).await;
+    }
     let t = Turn {
         cfg: Arc::clone(i.cfg),
         rt: Arc::clone(i.rt),
@@ -89,6 +98,7 @@ async fn spawn_turn(
         history: i.history.to_vec(),
         audio,
         heard,
+        only_dismiss,
         spoken: Arc::clone(i.spoken),
         spk: i.spk.clone(),
         evt: i.evt.clone(),
@@ -127,7 +137,8 @@ pub async fn run(cfg: Arc<PipelineConfig>, params: CallParams, io: &mut EngineIo
     let llm = &cfg.section.llm;
     let toolbox = Arc::new(
         Toolbox::new(Arc::clone(&rt), &params.device_id, llm.home_assistant_tool)
-            .with_web_search(llm.web_search && !llm.native_search()),
+            .with_web_search(llm.web_search && !llm.native_search())
+            .with_handoff(&params.handoff),
     );
     let p = &cfg.section;
     // Нет ключа — сразу на запасную, а не «извините» на каждый ход.
@@ -146,6 +157,9 @@ pub async fn run(cfg: Arc<PipelineConfig>, params: CallParams, io: &mut EngineIo
     let mut utt: Vec<i16> = Vec::new();
     let mut in_speech = false;
     let mut speech_ms = 0u32;
+    // Громкое подряд: сейчас и самое длинное за фразу.
+    let mut run_ms = 0u32;
+    let mut best_run_ms = 0u32;
     let mut silence_ms = 0u32;
     let mut history: Vec<Value> = Vec::new();
     let mut turn: Option<JoinHandle<()>> = None;
@@ -154,6 +168,8 @@ pub async fn run(cfg: Arc<PipelineConfig>, params: CallParams, io: &mut EngineIo
     // Ход ещё ни разу не удался / сколько подряд не удалось: тогда звонок
     // уходит на запасную связку.
     let mut answered = false;
+    // Человек уже сказал что-то внятное: дальше короткое — только отбой.
+    let mut talked = false;
     let mut fails = 0u32;
     // Динамик доигрывает слышимый ответ, и сколько эха ждать в микрофоне
     // (Command::Speaker от edge, docs/plan-echo-noise.md).
@@ -201,6 +217,7 @@ pub async fn run(cfg: Arc<PipelineConfig>, params: CallParams, io: &mut EngineIo
                     },
                     audio,
                     Some(heard),
+                    false,
                     done_tx.clone(),
                 )
                 .await,
@@ -295,6 +312,7 @@ pub async fn run(cfg: Arc<PipelineConfig>, params: CallParams, io: &mut EngineIo
                         None
                     }
                 };
+                talked |= res.is_some();
                 if let Some(r) = &res {
                     let _ = io
                         .evt_tx
@@ -412,6 +430,11 @@ pub async fn run(cfg: Arc<PipelineConfig>, params: CallParams, io: &mut EngineIo
                 let thr = floor.threshold(p.vad_rms);
                 let lms = loud_ms(thr);
                 let loud = lms > 0;
+                if !in_speech { best_run_ms = 0; }
+                for l in &subs {
+                    run_ms = if *l >= thr { run_ms + 20 } else { 0 };
+                    best_run_ms = best_run_ms.max(run_ms);
+                }
                 sess_peak = sess_peak.max(lvl);
                 if !in_speech {
                     if !loud { floor.update(lvl); }
@@ -433,19 +456,20 @@ pub async fn run(cfg: Arc<PipelineConfig>, params: CallParams, io: &mut EngineIo
                     in_speech = false;
                     let audio = std::mem::take(&mut utt);
                     segments += 1;
-                    // Первая фраза после «Hey Jarvis» часто одно короткое слово
-                    // («стоп»): для неё порог ниже, распознаватель отсеет шум.
-                    let min_ms = if !answered && segments == 1 {
-                        p.min_speech_ms.min(FIRST_MIN_SPEECH_MS)
-                    } else {
-                        p.min_speech_ms
-                    };
-                    let short = speech_ms < min_ms;
+                    // Первая фраза после «Hey Jarvis» часто одно короткое слово:
+                    // для неё порог ниже, распознаватель отсеет шум. Пустой
+                    // кусок (хвост слова, стук) первой фразой не считается.
+                    // Позже такое же короткое — эхо или шум, если это не «стоп».
+                    let short = speech_ms < p.min_speech_ms
+                        && (speech_ms < WORD_MIN_SPEECH_MS || best_run_ms < WORD_MIN_RUN_MS);
+                    let only_dismiss = talked && speech_ms < p.min_speech_ms;
                     tracing::info!(
                         speech_ms,
+                        run_ms = best_run_ms,
                         peak = seg_peak,
                         thr,
                         short,
+                        only_dismiss,
                         "{}",
                         crate::tr!("vad: фраза", "vad: phrase")
                     );
@@ -472,6 +496,7 @@ pub async fn run(cfg: Arc<PipelineConfig>, params: CallParams, io: &mut EngineIo
                         },
                         audio,
                         None,
+                        only_dismiss,
                         done_tx.clone(),
                     )
                     .await);
@@ -538,6 +563,8 @@ struct Turn {
     audio: Vec<i16>,
     /// Уже распознано (фраза проверялась как кандидат).
     heard: Option<String>,
+    /// Ответить только на отбой («стоп»).
+    only_dismiss: bool,
     spoken: Spoken,
     spk: mpsc::Sender<Vec<i16>>,
     evt: mpsc::Sender<ServerMsg>,
@@ -816,6 +843,7 @@ async fn turn_inner(t: Turn, d: &mut Draft) -> Result<(Option<TurnResult>, &'sta
         history,
         audio: _,
         heard,
+        only_dismiss,
         spoken,
         spk,
         evt,
@@ -835,6 +863,9 @@ async fn turn_inner(t: Turn, d: &mut Draft) -> Result<(Option<TurnResult>, &'sta
     tracing::info!(chars = user.chars().count(), "stt done");
     if user.is_empty() {
         return Ok((None, "empty"));
+    }
+    if only_dismiss && toolbox.local_intent(&user) != Some(crate::intents::Intent::Dismiss) {
+        return Ok((None, "short"));
     }
     // Новая реплика владельца: прочитанное в прошлых ходах уже не в счёт.
     toolbox.new_turn();

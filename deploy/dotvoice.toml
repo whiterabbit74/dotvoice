@@ -36,6 +36,8 @@ max_call_s = 900
 # Firmware settings for the Echo Dot 2 microphones and speaker (EchoMuse 2.20+).
 [edge.device_config]
 owwMinFrames = 2
+# dot2: третий по громкости кадр слова над фоном комнаты, дБ (0 = выкл.). Щелчки ниже, слово 19+ (tools/wake/report.py)
+wakeBurstDb = 12.0
 aecEnabled = true
 aecDelayMs = 0
 aecTailMs = 300
