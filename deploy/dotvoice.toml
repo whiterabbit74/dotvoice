@@ -12,10 +12,12 @@
 #   chatgpt_dot      one of your ChatGPT Dots (set [chatgpt] dot_id). Conversation only.
 #   gemini_live      Gemini Live API, GEMINI_API_KEY from Google AI Studio (free tier).
 #   openai_realtime  OpenAI Realtime API, OPENAI_API_KEY.
+#   grok_bot         your own Grok Bot (tools/grok-login.sh, set [grok_bot] agent_id):
+#                    its memory, skills and accounts. No timers, radio or volume by voice.
 #   pipeline         speech-to-text -> LLM -> text-to-speech. OpenAI by default
 #                    (OPENAI_API_KEY); Claude, ElevenLabs, OpenRouter, local servers:
 #                    deploy/profiles/pipeline-*.toml.
-# The last three also do things by voice: timers, alarms, volume, radio, podcasts,
+# Gemini, OpenAI and the pipeline also do things by voice: timers, alarms, volume, radio, podcasts,
 # sleep sounds, weather, web search, memory, finding your phone.
 engine = "chatgpt"
 
@@ -76,6 +78,11 @@ timezone_offset_min = 480
 # For engine = "chatgpt_dot": the part of the Dot page address after /dots/.
 # Keep it private.
 # dot_id = "ACCOUNT~DOT"
+
+[grok_bot]
+auth_file = "/data/local/etc/dotvoice/grok-auth.json"
+# Which Bot: tools/grok-login.sh prints your Bots and their ids.
+# agent_id = "BOT-ID"
 
 [gemini_live]
 # "auto": the newest Live model your key has. Voices: Kore, Puck, Charon, Aoede...

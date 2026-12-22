@@ -3,8 +3,8 @@
 [English version](README.md)
 
 dotvoice превращает Amazon Echo Dot второго поколения в голосового ассистента на
-ваш выбор: ChatGPT Voice через свой аккаунт ChatGPT, Gemini Live, OpenAI Realtime
-или своя связка «распознавание речи → любая языковая модель → синтез речи».
+ваш выбор: ChatGPT Voice через свой аккаунт ChatGPT, ваш собственный Grok Bot, Gemini
+Live, OpenAI Realtime или своя связка «распознавание речи → любая языковая модель → синтез речи».
 Говорите «Hey Jarvis» и разговаривайте. Без Alexa, без облака Amazon и без
 домашнего сервера: всё работает на самой колонке. Сначала Echo разблокируют и ставят
 на неё emOS с прошивкой EchoMuse ([EchoMuse](https://github.com/wilbowes/EchoMuse));
@@ -16,6 +16,7 @@ dotvoice — ассистент поверх неё.
 |---|---|---|---|
 | `chatgpt` | ChatGPT Voice | аккаунт ChatGPT | нет, только разговор |
 | `chatgpt_dot` | один из ваших ChatGPT Dot | аккаунт ChatGPT | нет, только разговор |
+| `grok_bot` | ваш собственный Grok Bot, с его памятью и задачами | аккаунт Grok | нет, только навыки самого Бота |
 | `gemini_live` | Gemini Live API | ключ Google AI Studio (есть бесплатный уровень) | да |
 | `openai_realtime` | OpenAI Realtime API | ключ OpenAI API | да |
 | `pipeline` | распознавание → модель → синтез: OpenAI, Claude, ElevenLabs, OpenRouter или локальные серверы | их ключи; для локальных — не нужны | да |
@@ -39,9 +40,14 @@ dotvoice — ассистент поверх неё.
   их в любой день, и они перестанут работать до обновления проекта. Убедитесь, что
   такое использование допустимо для вашего аккаунта по условиям OpenAI. Движки на
   API-ключах работают через официальные API.
+- **Движок Grok Bot тоже неофициальный.** `grok_bot` ходит в тот же сервис, что и
+  приложения Grok Bot, под вашим аккаунтом, и может перестать работать в любой день.
+  Убедитесь, что это допустимо по условиям xAI и Cursor: условия Cursor запрещают
+  обратную разработку, аккаунт могут ограничить. Вход на колонке открывает весь
+  аккаунт, а попросить Бота что-то сделать через его аккаунты может любой в комнате.
 - **Разблокировка может окирпичить Echo.** Следуйте руководству EchoMuse и сохраните
   резервный образ, который оно выдаёт.
-- Проект не связан с OpenAI, Google, Amazon и EchoMuse.
+- Проект не связан с OpenAI, xAI, Cursor, Google, Amazon и EchoMuse.
 
 ## Что нужно
 
@@ -49,7 +55,8 @@ dotvoice — ассистент поверх неё.
 - Кабель micro-USB с передачей данных, а не только зарядкой.
 - Mac или Linux с Docker, Python 3 и Chrome или Edge. Для ChatGPT ещё
   [Codex CLI](https://github.com/openai/codex) (`npm i -g @openai/codex`) для входа.
-- Аккаунт ChatGPT с голосом или API-ключ выбранного движка.
+  Для Grok Bot — [Rust](https://rustup.rs) (вход запускает dotvoice на компьютере).
+- Аккаунт ChatGPT с голосом, аккаунт Grok с Ботом или API-ключ выбранного движка.
 - Wi-Fi с WPA2 (сети только с WPA3 не подходят).
 
 ## Установка
@@ -68,7 +75,7 @@ tools/provision.sh page                  # 8. страница колонки: �
 ```
 
 Для ChatGPT ключ не нужен: `tools/chatgpt-login.sh push` входит в ваш аккаунт
-на колонке.
+на колонке. Для Grok Bot тоже: `tools/grok-login.sh push`, затем `[grok_bot] agent_id`.
 
 ## Как пользоваться
 
@@ -95,7 +102,7 @@ Echo Dot 2 (emOS)
 │     ▼
 └─ dotvoice edge: один статический бинарник ARMv7
       ├─ разговор: микрофон → движок → динамик
-      ├─ движки: chatgpt, chatgpt_dot, gemini_live, openai_realtime, pipeline, mock
+      ├─ движки: chatgpt, chatgpt_dot, grok_bot, gemini_live, openai_realtime, pipeline, mock
       ├─ радио, звуки для сна, AirPlay (shairport-sync)
       └─ страница и HTTP API на :7701
 ```

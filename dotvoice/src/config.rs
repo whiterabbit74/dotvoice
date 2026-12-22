@@ -27,16 +27,19 @@ pub enum EngineKind {
     Pipeline,
     /// Gemini Live API по ключу Google AI Studio.
     GeminiLive,
+    /// Свой Grok Bot по входу в аккаунт (docs/PROTOCOLS.md, раздел 10).
+    GrokBot,
 }
 
 impl EngineKind {
-    pub const ALL: [EngineKind; 6] = [
+    pub const ALL: [EngineKind; 7] = [
         EngineKind::Mock,
         EngineKind::Chatgpt,
         EngineKind::ChatgptDot,
         EngineKind::OpenaiRealtime,
         EngineKind::Pipeline,
         EngineKind::GeminiLive,
+        EngineKind::GrokBot,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -47,6 +50,7 @@ impl EngineKind {
             EngineKind::OpenaiRealtime => "openai_realtime",
             EngineKind::Pipeline => "pipeline",
             EngineKind::GeminiLive => "gemini_live",
+            EngineKind::GrokBot => "grok_bot",
         }
     }
 
@@ -87,6 +91,8 @@ pub struct Config {
     pub routes: RoutesSection,
     #[serde(default)]
     pub gemini_live: GeminiSection,
+    #[serde(default)]
+    pub grok_bot: GrokBotSection,
     #[serde(default)]
     pub assistant: AssistantSection,
     #[serde(default)]
@@ -137,6 +143,24 @@ pub struct RoutesSection {
     pub wake: std::collections::BTreeMap<String, EngineKind>,
     /// device_id Echo -> движок (несколько колонок с разными ролями).
     pub device: std::collections::BTreeMap<String, EngineKind>,
+}
+
+/// The owner's own Grok Bot (docs/PROTOCOLS.md, section 10).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct GrokBotSection {
+    /// Written by `dotvoice grok-login`.
+    pub auth_file: Option<PathBuf>,
+    /// Which Bot answers: an id from `dotvoice grok-bots`.
+    pub agent_id: Option<String>,
+    /// Empty = the built-in version. Change it if the service calls it too old.
+    pub client_version: Option<String>,
+    /// Voice, language ("en") and speed; empty = as set for the Bot in its app.
+    pub voice: Option<String>,
+    pub language: Option<String>,
+    pub speed: Option<f64>,
+    /// Only for tests with a fake service on this machine.
+    pub upstream: Option<String>,
 }
 
 /// Gemini Live API (WebSocket BidiGenerateContent).
@@ -1369,7 +1393,35 @@ impl Config {
     }
 
     pub fn validate(&self) -> Result<()> {
+        if let Some(v) = &self.grok_bot.client_version
+            && !crate::grok::rpc::valid_version(v)
+        {
+            bail!(crate::tr!(
+                "[grok_bot] client_version должна быть вида 1.2.3",
+                "[grok_bot] client_version must look like 1.2.3"
+            ));
+        }
+        if let Some(u) = &self.grok_bot.upstream
+            && !crate::grok::is_local_test(u)
+        {
+            bail!("[grok_bot] upstream: http://127.0.0.1:PORT");
+        }
+        if self.grok_bot.speed.is_some_and(|s| !(0.7..=1.5).contains(&s)) {
+            bail!(crate::tr!(
+                "[grok_bot] speed от 0.7 до 1.5",
+                "[grok_bot] speed from 0.7 to 1.5"
+            ));
+        }
         match self.engine {
+            EngineKind::GrokBot
+                if self.grok_bot.auth_file.is_none()
+                    || self.grok_bot.agent_id.as_deref().is_none_or(|a| a.trim().is_empty()) =>
+            {
+                bail!(crate::tr!(
+                    "[grok_bot] auth_file и agent_id обязательны для engine = grok_bot",
+                    "[grok_bot] auth_file and agent_id are required for engine = grok_bot"
+                ));
+            }
             EngineKind::Chatgpt | EngineKind::ChatgptDot => {
                 if self.chatgpt.auth_file.is_none() {
                     bail!(crate::tr!(

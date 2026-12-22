@@ -139,6 +139,7 @@ tools/provision.sh page
 |---|---|
 | ChatGPT Voice (по умолчанию) | `tools/chatgpt-login.sh push`: откроется браузер, войдите в аккаунт ChatGPT, которым будет пользоваться колонка |
 | ChatGPT Dot | то же, затем в `deploy/local/dotvoice.toml` `engine = "chatgpt_dot"` и `[chatgpt] dot_id` — часть адреса страницы Dot после `/dots/`; `tools/push-echo-config.sh` |
+| Grok Bot | `tools/grok-login.sh push`: откройте ссылку, которую он напечатает, и войдите в аккаунт Grok, которым будет пользоваться колонка; он покажет ваших Ботов. Затем в `deploy/local/dotvoice.toml` `engine = "grok_bot"` и `[grok_bot] agent_id` — id вашего Бота; `tools/push-echo-config.sh` |
 | Gemini Live | страница, «Ключи»: `GEMINI_API_KEY` (https://aistudio.google.com/apikey); «Связки»: сделать Gemini Live основной |
 | OpenAI Realtime | «Ключи»: `OPENAI_API_KEY` (https://platform.openai.com/api-keys); «Связки»: OpenAI Realtime |
 | Своя связка | «Ключи»: ключи нужных провайдеров; «Связки»: распознавание, модель и голос |
@@ -149,6 +150,8 @@ tools/provision.sh page
 - `chatgpt-login.sh` даёт колонке свою сессию. Не копируйте вместо этого свой
   `~/.codex/auth.json`: колонка и ваш Codex CLI начнут выкидывать друг друга из
   аккаунта. dotvoice продлевает сессию сам.
+- `grok-login.sh` устроен так же: один вход — одна колонка. После загрузки живая копия —
+  на колонке; файлом на компьютере больше не пользуйтесь.
 
 ## 9. Проверьте
 
@@ -168,6 +171,8 @@ tools/provision.sh page
 - Лог: `tools/provision.sh logs`; состояние: `tools/provision.sh verify`.
 - **Сессия ChatGPT кончилась** (смена пароля, «выйти на всех устройствах»):
   `tools/chatgpt-login.sh push`. Следующий разговор пойдёт с новой сессией.
+- **Вход Grok Bot кончился**: `tools/grok-login.sh`, затем `DV_FORCE_PUSH=1
+  tools/grok-login.sh push`.
 - **Движок на ключе не отвечает**: на странице, вкладка «Ключи», кнопка «Проверить».
   Проверка ходит только в бесплатные эндпоинты.
 - **Слово не слышит или ложные срабатывания**: не опускайте `wake_threshold` сильно ниже

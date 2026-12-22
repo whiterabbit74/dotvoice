@@ -28,6 +28,11 @@ const VOICE = {
     modelHint: $t("auto — самая новая Live-модель вашего ключа."),
     search: "google",
   },
+  grok_bot: {
+    name: "Grok Bot",
+    sub: $t("Ваш собственный Бот: его память, навыки и аккаунты."),
+    own: true,
+  },
 };
 
 const STT = {
@@ -973,13 +978,16 @@ function voiceEditor(d, rerender) {
   }
   const v = VOICE[d.engine];
   if (!v) return w;
+  if (v.own) {
+    w.append(el("p", $t("Голос, поиск и навыки настраиваются у самого Бота."), "muted"));
+  }
   if (v.hasModels) {
     w.append(field($t("Модель"), modelPicker("ed-voice-model", "voice", d.engine, d.model, (x) => {
       d.model = x;
       if (d.engine === "gemini_live") rerender();
     }), v.modelHint));
   }
-  w.append(voicePicker("ed-voice-voice", "voice", d.engine, d.model, d.voice, (x) => (d.voice = x)));
+  if (!v.own) w.append(voicePicker("ed-voice-voice", "voice", d.engine, d.model, d.voice, (x) => (d.voice = x)));
   if (d.engine === "gemini_live") {
     const gm = V.models["voice:gemini_live"];
     const curId = d.model || (gm && gm.default) || "";
@@ -995,7 +1003,7 @@ function voiceEditor(d, rerender) {
   }
   if (v.search === "self") {
     w.append(el("p", $t("Поиск в интернете: ChatGPT ищет сам, настраивать не нужно."), "muted"));
-  } else {
+  } else if (!v.own) {
     w.append(toggle(v.search === "google" ? $t("Поиск Google") : $t("Поиск в интернете"), d.search, (x) => (d.search = x)));
     if (v.search === "tool") w.append(keyLine((V.data.keys || {}).search));
   }

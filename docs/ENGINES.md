@@ -13,6 +13,7 @@ configs: [deploy/profiles/](../deploy/profiles/).
 |---|---|---|---|---|---|
 | `chatgpt` | ChatGPT subscription | ~1 s, full duplex | by voice | no | ChatGPT itself, on OpenAI's side |
 | `chatgpt_dot` | ChatGPT subscription (Dot) | ~1 s | by voice | no | ChatGPT itself, on OpenAI's side |
+| `grok_bot` | your Grok Bot plan | ~1 s | by voice (xAI's VAD) | only what your Bot can do itself | the Bot itself, as a task |
 | `gemini_live` | AI Studio key, free tier exists | ~1 s | by voice (Google's VAD) | yes, `home_assistant` tool | Google Search, by Gemini itself |
 | `openai_realtime` | API key, per minute | ~1 s | by voice (OpenAI's VAD) | yes, `home_assistant` tool | dotvoice's `web_search` tool |
 | `pipeline` | provider keys, or local servers for free | 2–4 s | by the button; by voice with `barge_in = true` | yes, `home_assistant` tool | Claude and OpenRouter themselves; otherwise dotvoice's `web_search` |
@@ -21,7 +22,7 @@ configs: [deploy/profiles/](../deploy/profiles/).
 Timers, alarms, volume, memory, music and switching engines are tools of
 `gemini_live`, `openai_realtime` and `pipeline`; `pipeline` also runs simple
 commands locally, without the LLM. `chatgpt` and `chatgpt_dot` have no tools: they
-only talk. To get commands too, put another engine on the action button
+only talk. `grok_bot` uses the Bot's own tools, not dotvoice's. To get commands too, put another engine on the action button
 (`[routes] button = "gemini_live"`).
 
 ## chatgpt: ChatGPT Voice with your subscription
@@ -40,6 +41,31 @@ only talk. To get commands too, put another engine on the action button
 - `[chatgpt] dot_id` is the part of the Dot's page address after `/dots/`, in the form
   `<account_id>~<dot_id>`.
 - Protocol: [PROTOCOLS.md](PROTOCOLS.md), section 6.
+
+## grok_bot: your own Grok Bot
+
+- Talks to a Bot you already have: its instructions, memory, voice, skills and
+  connected accounts. The speaker adds only the date and time.
+- Uses the speaker's own sign-in (`tools/grok-login.sh`): the same service as the Grok
+  Bot apps, then a WebSocket to `wss://api.x.ai/v1/realtime`, 24 kHz PCM (dotvoice
+  resamples).
+- `[grok_bot] agent_id` picks the Bot; `tools/grok-login.sh` prints your Bots and their
+  ids. `voice`, `language` and `speed` are empty by default: as set for the Bot in its
+  app.
+- Unofficial: xAI and Cursor can change this service at any time. If the log says the
+  client version is refused, set `[grok_bot] client_version`.
+- dotvoice renews the sign-in by itself. Keep one sign-in per speaker: a renewal
+  replaces the old one, so two copies would sign each other out.
+- Protocol: [PROTOCOLS.md](PROTOCOLS.md), section 10.
+
+### Tasks
+
+- What the voice can't answer at once becomes a task for the Bot ("What's the latest
+  news about…"). The Bot works in the background and tells the result in the same call.
+- A running task keeps the call open for up to a minute, with the microphone on; the
+  action button hangs up. A result that comes later stays in the Bot's chat.
+- A task is sent once and never repeated, even if the answer to the request is lost.
+- The Bot acts with the accounts connected to it, for anyone who talks to the speaker.
 
 ## gemini_live: Gemini Live API with an AI Studio key
 
@@ -175,12 +201,12 @@ characters.
 ## Engines on the page
 
 - The Engines tab keeps a library of setups and picks the main one and a fallback. A
-  setup is either a whole voice engine (ChatGPT Voice, ChatGPT Dot, OpenAI Realtime,
-  Gemini Live) or a chain: speech-to-text → model → voice, each with its own service,
+  setup is either a whole voice engine (ChatGPT Voice, ChatGPT Dot, Grok Bot, OpenAI
+  Realtime, Gemini Live) or a chain: speech-to-text → model → voice, each with its own service,
   model, voice and search.
 - They are stored in `state_dir/bundles.json` and take the place of `engine` and
   `fallback` from the config. "Back to the config" deletes the file.
-- Addresses, key names and the voice command are set only in the config. Keys show as
+- Addresses, key names, the Grok Bot id and the voice command are set only in the config. Keys show as
   "key X is set / missing"; their values never reach the page.
 - The fallback takes over by itself: an error before the call is ready, a missing key,
   a provider limit (429, quota) or the spending limit; for a chain also a failed first

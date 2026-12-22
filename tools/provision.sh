@@ -6,7 +6,7 @@
 #   (then: python3 tools/bootstrap-ssh.py — SSH over the USB cable)
 #   tools/provision.sh init [ENGINE]  create deploy/local/dotvoice.toml and dotvoice.env (600);
 #                                  ENGINE: chatgpt (default), chatgpt_dot, gemini_live,
-#                                  openai_realtime, pipeline
+#                                  openai_realtime, pipeline, grok_bot
 #   tools/provision.sh check       check the Echo: SSH, emOS, space, memory, wake word models
 #   tools/provision.sh install     checks, upload everything, switch to dotvoice, verify
 #   tools/provision.sh verify      is dotvoice running on the Echo (process, ports, log)
@@ -17,9 +17,9 @@
 # The Echo address comes from deploy/local/echo.env (bootstrap-ssh.py writes it),
 # or ECHO=<IP>, or a second argument: tools/provision.sh check 192.168.1.50.
 # Uploaded: bin/dotvoice-armv7 (tools/fetch-release.sh), bin/shairport-sync-armv7 and
-# bin/dropbear-armv7 if present, deploy/local/{dotvoice.toml,dotvoice.env,codex-auth.json},
+# bin/dropbear-armv7 if present, deploy/local/{dotvoice.toml,dotvoice.env,codex-auth.json,grok-auth.json},
 # deploy/local/wake/*.onnx (your own wake word models).
-# dotvoice.env and codex-auth.json change on the speaker (keys page, session refresh):
+# dotvoice.env, codex-auth.json and grok-auth.json change on the speaker (keys page, session refresh):
 # a later install keeps the speaker's copy if it changed there; DV_FORCE_PUSH=1 replaces it.
 # Overrides: DV_BIN, DV_CONFIG, DV_ENV, SPS_BIN, DROPBEAR_BIN, DIR, SERVER_IP, HOME_CONTROLLER.
 # Each check prints ok or ERROR with a hint; install stops at the first failed group.
@@ -38,6 +38,7 @@ BIN="${DV_BIN:-$ROOT/bin/dotvoice-armv7}"
 CFG="${DV_CONFIG:-$LOCAL/dotvoice.toml}"
 ENVF="${DV_ENV:-$LOCAL/dotvoice.env}"
 AUTH="$LOCAL/codex-auth.json"
+GROK_AUTH="$LOCAL/grok-auth.json"
 SPS="${SPS_BIN:-$ROOT/bin/shairport-sync-armv7}"
 DROPBEAR="${DROPBEAR_BIN:-$ROOT/bin/dropbear-armv7}"
 WAIT_S="${DV_VERIFY_S:-60}"
@@ -145,6 +146,13 @@ preflight() {
       warn "no ChatGPT session yet: tools/chatgpt-login.sh, before or after install"
     fi
   fi
+  if [ -f "$CFG" ] && grep -q '^engine *= *"grok_bot"' "$CFG" && [ ! -f "$GROK_AUTH" ]; then
+    if [ -n "${ECHO:-}" ] && remote "[ -s /data/local/etc/dotvoice/grok-auth.json ]" 2>/dev/null; then
+      ok "Grok Bot sign-in is on the speaker"
+    else
+      warn "no Grok Bot sign-in yet: tools/grok-login.sh, before or after install"
+    fi
+  fi
   [ "$FAIL" = 0 ] || die "fix the files above and run again"
 }
 
@@ -193,7 +201,7 @@ verify() {
       for p in /proc/[0-9]*; do tr "\0" " " < $p/cmdline 2>/dev/null; echo; done | grep -q "bin/dotvoice edge" && echo proc=1 || echo proc=0
       grep -qi ":223F 00000000:0000 0A" /proc/net/tcp && echo edge=1 || echo edge=0
       grep -qi ":1E15 0*:0000 0A" /proc/net/tcp /proc/net/tcp6 2>/dev/null && echo api=1 || echo api=0
-      tail -c +$((FROM + 1)) /tmp/dotvoice.log 2>/dev/null | grep -q "Echo зарегистрировалась" && echo reg=1 || echo reg=0
+      tail -c +$((FROM + 1)) /tmp/dotvoice.log 2>/dev/null | grep -qiE "Echo (registered|зарегистрировалась)" && echo reg=1 || echo reg=0
       grep -q dotvoice-autostart /data/local/bin/start_server.sh 2>/dev/null && echo auto=1 || echo auto=0' 2>/dev/null) || st=""
     case "$st" in *proc=1*reg=1*) break ;; esac
     [ "$i" -ge "$WAIT_S" ] && break
@@ -239,8 +247,8 @@ case "${1:-}" in
   init)
     mkdir -p "$LOCAL"
     eng=${2:-chatgpt}
-    case "$eng" in chatgpt|chatgpt_dot|gemini_live|openai_realtime|pipeline) ;;
-      *) die "unknown engine $eng: chatgpt, chatgpt_dot, gemini_live, openai_realtime or pipeline" ;; esac
+    case "$eng" in chatgpt|chatgpt_dot|gemini_live|openai_realtime|pipeline|grok_bot) ;;
+      *) die "unknown engine $eng: chatgpt, chatgpt_dot, gemini_live, openai_realtime, pipeline or grok_bot" ;; esac
     if [ -f "$CFG" ]; then echo "$CFG exists, left as is"; else
       sed "s/^engine = \"chatgpt\"/engine = \"$eng\"/" "$ROOT/deploy/dotvoice.toml" > "$CFG"
       echo "created $CFG (engine: $eng)"; fi
@@ -266,6 +274,7 @@ EOT
     case "$eng" in
       chatgpt) [ -f "$AUTH" ] || echo "next: tools/chatgpt-login.sh (ChatGPT session for the speaker)" ;;
       chatgpt_dot) echo "next: set [chatgpt] dot_id in $CFG, then tools/chatgpt-login.sh" ;;
+      grok_bot) echo "next: tools/grok-login.sh (sign-in for the speaker, prints your Bots), then set [grok_bot] agent_id in $CFG" ;;
       gemini_live) echo "key: GEMINI_API_KEY=... in $ENVF now, or on the speaker's page after install (https://aistudio.google.com/apikey)" ;;
       *) echo "key: OPENAI_API_KEY=... in $ENVF now, or on the speaker's page after install" ;;
     esac ;;
@@ -292,6 +301,7 @@ EOT
     put "$CFG" /data/local/etc/dotvoice.toml 644; ok "dotvoice.toml (the previous one: dotvoice.toml.prev)"
     put_kept "$ENVF" /data/local/etc/dotvoice.env "dotvoice.env (600)"
     [ -f "$AUTH" ] && put_kept "$AUTH" /data/local/etc/dotvoice/codex-auth.json "ChatGPT session (600)"
+    [ -f "$GROK_AUTH" ] && put_kept "$GROK_AUTH" /data/local/etc/dotvoice/grok-auth.json "Grok Bot sign-in (600)"
     remote '/data/local/bin/dotvoice --version' >/dev/null 2>&1 \
       || die "dotvoice does not run on the Echo: bin/dotvoice-armv7 must be the armv7 build"
     remote "set -a; . /data/local/etc/dotvoice.env; set +a; /data/local/bin/dotvoice check-config --config /data/local/etc/dotvoice.toml" \

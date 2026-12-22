@@ -3,7 +3,7 @@
 [Русская версия](README.ru.md)
 
 dotvoice turns a second-generation Amazon Echo Dot into a voice assistant that you
-choose: ChatGPT Voice with your ChatGPT account, Gemini Live, OpenAI Realtime, or
+choose: ChatGPT Voice with your ChatGPT account, your own Grok Bot, Gemini Live, OpenAI Realtime, or
 your own chain of speech-to-text, any LLM and text-to-speech. Say "Hey Jarvis" and
 talk. No Alexa, no Amazon cloud, no server at home: everything runs on the speaker
 itself. The Echo must first be unlocked and run emOS with the EchoMuse firmware
@@ -15,6 +15,7 @@ itself. The Echo must first be unlocked and run emOS with the EchoMuse firmware
 |---|---|---|---|
 | `chatgpt` | ChatGPT Voice | your ChatGPT account | no, conversation only |
 | `chatgpt_dot` | one of your ChatGPT Dots | your ChatGPT account | no, conversation only |
+| `grok_bot` | your own Grok Bot, with its memory and tasks | your Grok account | no, only the Bot's own skills |
 | `gemini_live` | Gemini Live API | Google AI Studio key (free tier exists) | yes |
 | `openai_realtime` | OpenAI Realtime API | OpenAI API key | yes |
 | `pipeline` | speech-to-text → LLM → text-to-speech: OpenAI, Claude, ElevenLabs, OpenRouter or local servers | their keys, or none for local servers | yes |
@@ -37,9 +38,14 @@ itself. The Echo must first be unlocked and run emOS with the EchoMuse firmware
   them any day, and they may stop working until this project is updated. Check that
   this use is fine for your account under OpenAI's terms. The API engines use the
   official APIs.
+- **The Grok Bot engine is unofficial too.** `grok_bot` uses the same service as the
+  Grok Bot apps, signed in with your account. It can stop working any day. Check that
+  this use is fine under xAI's and Cursor's terms: Cursor's forbid reverse engineering,
+  and an account could be restricted. The sign-in on the speaker opens the whole
+  account, and anyone in the room can ask the Bot to use the accounts connected to it.
 - **Unlocking can brick the Echo.** Follow the EchoMuse guide closely and keep the
   backup image it gives you.
-- Not affiliated with OpenAI, Google, Amazon or EchoMuse.
+- Not affiliated with OpenAI, xAI, Cursor, Google, Amazon or EchoMuse.
 
 ## What you need
 
@@ -47,8 +53,9 @@ itself. The Echo must first be unlocked and run emOS with the EchoMuse firmware
 - A micro-USB cable that carries data, not only power.
 - A Mac or Linux computer with Docker, Python 3 and Chrome or Edge. For ChatGPT, also
   the [Codex CLI](https://github.com/openai/codex) (`npm i -g @openai/codex`) for the
-  sign-in.
-- A ChatGPT account with voice, or an API key for the engine you pick.
+  sign-in. For Grok Bot, [Rust](https://rustup.rs) (the sign-in runs dotvoice on your
+  computer).
+- A ChatGPT account with voice, a Grok account with a Bot, or an API key for the engine you pick.
 - Wi-Fi with WPA2 (WPA3-only networks don't work).
 
 ## Install
@@ -67,7 +74,7 @@ tools/provision.sh page                  # 8. the speaker's page: pick the engin
 ```
 
 ChatGPT needs no key: `tools/chatgpt-login.sh push` signs the speaker in to your
-account.
+account. Neither does Grok Bot: `tools/grok-login.sh push`, then `[grok_bot] agent_id`.
 
 ## Using it
 
@@ -94,7 +101,7 @@ Echo Dot 2 (emOS)
 │     ▼
 └─ dotvoice edge: one static ARMv7 binary
       ├─ conversation: microphone → engine → speaker
-      ├─ engines: chatgpt, chatgpt_dot, gemini_live, openai_realtime, pipeline, mock
+      ├─ engines: chatgpt, chatgpt_dot, grok_bot, gemini_live, openai_realtime, pipeline, mock
       ├─ radio, sleep sounds, AirPlay (shairport-sync)
       └─ web page and HTTP API on :7701
 ```

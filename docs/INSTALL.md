@@ -140,6 +140,7 @@ your phone or computer (same Wi-Fi); the browser remembers it.
 |---|---|
 | ChatGPT Voice (the default) | `tools/chatgpt-login.sh push`: a browser opens, sign in to the ChatGPT account the speaker should use |
 | A ChatGPT Dot | the same, then in `deploy/local/dotvoice.toml` `engine = "chatgpt_dot"` and `[chatgpt] dot_id` = the part of the Dot's page address after `/dots/`; `tools/push-echo-config.sh` |
+| Grok Bot | `tools/grok-login.sh push`: open the link it prints and sign in to the Grok account the speaker should use; it lists your Bots. Then in `deploy/local/dotvoice.toml` `engine = "grok_bot"` and `[grok_bot] agent_id` = the id of your Bot; `tools/push-echo-config.sh` |
 | Gemini Live | page, Keys: `GEMINI_API_KEY` (https://aistudio.google.com/apikey); Engines: make Gemini Live the main one |
 | OpenAI Realtime | Keys: `OPENAI_API_KEY` (https://platform.openai.com/api-keys); Engines: OpenAI Realtime |
 | Your own chain | Keys: the keys of the providers you use; Engines: speech-to-text, model and voice |
@@ -150,6 +151,8 @@ your phone or computer (same Wi-Fi); the browser remembers it.
 - `chatgpt-login.sh` gives the speaker its own session. Don't copy your
   `~/.codex/auth.json` instead: the speaker and your Codex CLI would keep signing each
   other out. dotvoice renews the session by itself.
+- `grok-login.sh` works the same way: one sign-in per speaker. After the upload the
+  speaker's copy is the live one; don't use the file on your computer any more.
 
 ## 9. Try it
 
@@ -169,6 +172,8 @@ your phone or computer (same Wi-Fi); the browser remembers it.
 - Log: `tools/provision.sh logs`; state: `tools/provision.sh verify`.
 - **ChatGPT session ended** (password change, "log out of all devices"): run
   `tools/chatgpt-login.sh push`. The next conversation uses the new session.
+- **Grok Bot sign-in ended**: run `tools/grok-login.sh`, then `DV_FORCE_PUSH=1
+  tools/grok-login.sh push`.
 - **An API engine doesn't answer**: check the key on the page, Keys tab, button
   Check. The check uses free endpoints only.
 - **Wake word misses or false wakes**: don't drop `wake_threshold` far below 0.5, the

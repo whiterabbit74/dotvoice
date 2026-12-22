@@ -493,6 +493,8 @@ const EN = {
   "Поиск в интернете": "Web search",
   "Поиск в интернете: ChatGPT ищет сам, настраивать не нужно.": "Web search: ChatGPT searches by itself, nothing to set up.",
   "Поиск голоса…": "Search voices…",
+  "Ваш собственный Бот: его память, навыки и аккаунты.": "Your own Bot: its memory, skills and accounts.",
+  "Голос, поиск и навыки настраиваются у самого Бота.": "Voice, search and skills are set in the Bot itself.",
   "Поиск города": "City search",
   "Поиск модели…": "Search models…",
   "Поиск по словам": "Search by words",

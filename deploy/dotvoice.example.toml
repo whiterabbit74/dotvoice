@@ -10,6 +10,7 @@
 #   mock            echo without the network, to check the sound;
 #   chatgpt         ChatGPT Voice on your subscription (web session);
 #   chatgpt_dot     ChatGPT Dot on your subscription;
+#   grok_bot        your own Grok Bot, on your Grok account;
 #   openai_realtime OpenAI Realtime API with a key (paid);
 #   pipeline        STT -> LLM -> TTS, providers of your choice (below);
 #   gemini_live     Gemini Live API with an AI Studio key.
@@ -51,6 +52,16 @@ stun = "stun:stun.l.google.com:19302"
 # Only for engine = "chatgpt_dot": the part of the Dot page address after /dots/,
 # "<account_id>~<dot_id>". Keep it private.
 # dot_id = "acct-XXXX~dot-YYYY"
+
+# ---------------------------------------------------------------- grok_bot
+[grok_bot]
+auth_file = "/data/local/etc/dotvoice/grok-auth.json"   # tools/grok-login.sh, mode 600; renews itself
+# agent_id = "BOT-ID"      # which Bot: tools/grok-login.sh prints your Bots and their ids
+# Empty = as set for the Bot in its app:
+# voice = "eve"
+# language = "en"
+# speed = 1.0              # 0.7-1.5
+# client_version = "1.14.0"   # if the service says the client is too old
 
 # ---------------------------------------------------------------- openai_realtime
 [openai_realtime]

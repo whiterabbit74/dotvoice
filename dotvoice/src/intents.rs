@@ -415,6 +415,7 @@ fn engine_alias(t: &str) -> Option<Option<EngineKind>> {
             &["джемини", "гемини", "gemini"],
             Some(EngineKind::GeminiLive),
         ),
+        (&["грок", "grok"], Some(EngineKind::GrokBot)),
         (
             &[
                 "конвейер",

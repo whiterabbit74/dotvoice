@@ -27,8 +27,8 @@ pub fn text(n: Notice, lang: &str) -> &'static str {
     match n {
         Notice::Fallback if en => "The main assistant is unavailable, the backup will answer.",
         Notice::Fallback => "Основной ассистент недоступен, отвечает запасной.",
-        Notice::SessionExpired if en => "The ChatGPT session has expired, the backup will answer.",
-        Notice::SessionExpired => "Сессия ChatGPT истекла, отвечает запасной.",
+        Notice::SessionExpired if en => "The assistant's sign-in has expired, the backup will answer.",
+        Notice::SessionExpired => "Вход основного ассистента истёк, отвечает запасной.",
         Notice::Budget if en => "The spending limit for paid services is reached.",
         Notice::Budget => "Лимит трат на платные сервисы исчерпан.",
         Notice::Failed if en => "The assistant is unavailable right now.",
