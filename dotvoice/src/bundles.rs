@@ -413,6 +413,7 @@ impl Bundle {
             EngineKind::Chatgpt | EngineKind::ChatgptDot => {
                 b.voice = Some(c.chatgpt.voice.clone());
             }
+            EngineKind::GrokBot => b.voice = c.grok_bot.voice.clone(),
             _ => {}
         }
         b.stt = SttPart {
@@ -485,6 +486,11 @@ impl Bundle {
             EngineKind::Chatgpt | EngineKind::ChatgptDot => {
                 if let Some(v) = voice {
                     c.chatgpt.voice = v;
+                }
+            }
+            EngineKind::GrokBot => {
+                if voice.is_some() {
+                    c.grok_bot.voice = voice;
                 }
             }
             EngineKind::Mock => {}
@@ -747,6 +753,33 @@ pub fn keys_of(c: &Config, kind: EngineKind) -> Vec<KeyState> {
                 });
             }
         }
+        EngineKind::GrokBot => {
+            let file = c.grok_bot.auth_file.as_ref().is_some_and(|p| p.is_file());
+            let mut need = |present: bool, note: String| {
+                v.push(KeyState {
+                    part: "voice",
+                    env: String::new(),
+                    present,
+                    note: (!present).then_some(note),
+                });
+            };
+            need(
+                file,
+                crate::tr!(
+                    "нет файла входа Grok Bot ([grok_bot] auth_file, dotvoice grok-login)",
+                    "no Grok Bot sign-in file ([grok_bot] auth_file, dotvoice grok-login)"
+                ),
+            );
+            if c.grok_bot.agent_id.is_none() {
+                need(
+                    false,
+                    crate::tr!(
+                        "не задан [grok_bot] agent_id",
+                        "[grok_bot] agent_id is not set"
+                    ),
+                );
+            }
+        }
         EngineKind::OpenaiRealtime => {
             v.push(KeyState::env("voice", &c.openai_realtime.api_key_env, true));
             if c.openai_realtime.web_search {
@@ -839,6 +872,7 @@ pub fn key_catalog(base: &Config) -> Value {
         EngineKind::ChatgptDot,
         EngineKind::OpenaiRealtime,
         EngineKind::GeminiLive,
+        EngineKind::GrokBot,
     ]
     .iter()
     .map(|k| {

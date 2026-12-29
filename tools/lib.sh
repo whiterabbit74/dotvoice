@@ -6,6 +6,7 @@
 #   dotvoice.toml     the speaker's config (tools/provision.sh init makes it)
 #   dotvoice.env      keys, mode 600
 #   codex-auth.json   ChatGPT session (tools/chatgpt-login.sh)
+#   grok-auth.json    Grok Bot sign-in (tools/grok-login.sh)
 # ECHO in the environment wins over echo.env.
 
 LOCAL="${DV_LOCAL:-$ROOT/deploy/local}"

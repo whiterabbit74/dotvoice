@@ -433,7 +433,10 @@ impl Budget {
     pub fn is_paid(&self, kind: EngineKind, c: &Config) -> bool {
         let p = &self.cfg.prices;
         match kind {
-            EngineKind::Mock | EngineKind::Chatgpt | EngineKind::ChatgptDot => false,
+            EngineKind::Mock
+            | EngineKind::Chatgpt
+            | EngineKind::ChatgptDot
+            | EngineKind::GrokBot => false,
             EngineKind::OpenaiRealtime => p.realtime_per_min > 0.0,
             EngineKind::GeminiLive => p.gemini_live_per_min > 0.0,
             EngineKind::Pipeline => {

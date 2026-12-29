@@ -243,3 +243,22 @@
 | голоса | `GET {api_base}/voices?page_size=1000[&language_code=ru-RU][&page_token]` → `voices[] {id, display_name, type}`, `next_page_token` |
 
 Кадры сервера бывают бинарными (JSON в binary) — читаются так же. Ключ в URL, поэтому `strip_key` вырезает его из текста ошибок.
+
+## 10. Grok Bot (engine = `grok_bot`)
+
+Публичной документации нет: сервис приложений Grok Bot. Факты сверены по двум открытым клиентам (Grok Wear, thepuk) и живыми звонками 2026-12-21; код свой. Код: `src/grok/`, `src/engine/grok_bot.rs`.
+
+Запросы: `POST https://api2.cursor.sh/aiserver.v1.GrokBotService/<имя>`, JSON, `Authorization: Bearer`, `connect-protocol-version: 1`, `x-cursor-client-type: sand`, `x-cursor-client-version`.
+
+| Шаг | Сообщение |
+|---|---|
+| вход | браузер: `cursor.com/loginDeepControl`; опрос `GET /auth/poll?uuid&verifier` (404 — ещё ждём) |
+| продление | `POST /oauth/token`, `grant_type: refresh_token`; новый refresh-токен заменяет старый |
+| Боты | `ListGrokBotAgents {includeTeamAgents}` → id, имя, голос, язык, скорость |
+| ключ звонка | `MintSandVoiceCallSecret {}` → `clientSecret`, `model`, `websocketUrl` |
+| настройки Бота | `VoiceCallHarnessSession {agentId, …}` → `instructions`, `tools` |
+| подключение | `wss://api.x.ai/v1/realtime?model=…`, подпротокол `xai-client-secret.<ключ>` |
+| настройка | `session.update {session: {instructions, tools, voice, turn_detection: {type: "server_vad"}, audio}}`; готовность — после `session.updated` |
+| звук, перебивание | как в разделе 7; опоздавший звук прерванного ответа выбрасывается по `response_id` |
+| инструмент | `VoiceCallHarnessTool {agentId, callId, name, input, line}` → `kind`, `output`; `send_task` не повторяется |
+| результат задачи | раз в 3 с `ListGrokBotTranscriptEntries`, только канал `voice:<callId>`; в звонок — `async_update.add`, тема `work_landed` |

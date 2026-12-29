@@ -15,6 +15,7 @@ pub mod echo;
 pub mod edge;
 pub mod engine;
 pub mod events;
+pub mod grok;
 pub mod ha;
 pub mod intents;
 pub mod keys;

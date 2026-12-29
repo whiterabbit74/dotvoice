@@ -4,7 +4,7 @@
 //! Запуск: `dotvoice edge --engine mock` (без аккаунта и конфига) или
 //! `dotvoice edge --config dotvoice.toml`.
 
-use dotvoice::{auth, config, control, edge, engine, runtime::Runtime, tr};
+use dotvoice::{auth, config, control, edge, engine, grok, runtime::Runtime, tr};
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -59,6 +59,42 @@ enum Cmd {
         /// Refresh the token if it is time (web: /api/auth/session; codex: refresh_token).
         #[arg(long)]
         refresh: bool,
+    },
+    /// Sign in to Grok Bot in a browser and save the sign-in file.
+    GrokLogin {
+        #[arg(long)]
+        auth_file: PathBuf,
+    },
+    /// List your Grok Bots and their ids for [grok_bot] agent_id.
+    GrokBots {
+        #[arg(long)]
+        auth_file: PathBuf,
+        /// Override the client version sent to the service.
+        #[arg(long)]
+        client_version: Option<String>,
+    },
+    /// One short live call to the Bot from [grok_bot]: say a recorded phrase, save
+    /// the reply. The Bot's tools do run.
+    GrokCall {
+        #[arg(long, short)]
+        config: PathBuf,
+        /// The phrase, 16-bit PCM WAV, up to 10 s.
+        #[arg(long)]
+        input: PathBuf,
+        /// Where to save the reply (WAV).
+        #[arg(long)]
+        output: PathBuf,
+        /// Stay on the line this long after a reply; empty = as the speaker does.
+        #[arg(long)]
+        wait_s: Option<u64>,
+    },
+    /// Check the Grok Bot sign-in file. Without --renew nothing goes to the network.
+    GrokCheck {
+        #[arg(long)]
+        auth_file: PathBuf,
+        /// Renew the sign-in now, even if it is not time yet.
+        #[arg(long)]
+        renew: bool,
     },
 }
 
@@ -145,7 +181,7 @@ async fn run(ca: Option<PathBuf>) -> Result<()> {
                 dotvoice::lang::messages_from_config_text(&t);
             }
             let c = config::Config::load(&config)?;
-            let no_session = chatgpt_session_missing(&c);
+            let no_session = chatgpt_session_missing(&c).or(grok_session_missing(&c));
             if no_session.is_some()
                 && c.engine == config::EngineKind::ChatgptDot
                 && c.chatgpt.dot_id.is_none()
@@ -174,7 +210,9 @@ async fn run(ca: Option<PathBuf>) -> Result<()> {
                     c.edge.listen
                 )
             );
-            if let Some(p) = no_session {
+            if let Some(p) = grok_session_missing(&c) {
+                println!("  {}", no_grok_session(p));
+            } else if let Some(p) = no_session {
                 println!(
                     "{}",
                     tr!(
@@ -374,6 +412,18 @@ async fn run(ca: Option<PathBuf>) -> Result<()> {
             }
             Ok(())
         }
+        Cmd::GrokLogin { auth_file } => grok::cli::login(&auth_file).await,
+        Cmd::GrokBots {
+            auth_file,
+            client_version,
+        } => grok::cli::bots(auth_file, client_version.as_deref()).await,
+        Cmd::GrokCall {
+            config,
+            input,
+            output,
+            wait_s,
+        } => grok::cli::call(&config, &input, &output, wait_s).await,
+        Cmd::GrokCheck { auth_file, renew } => grok::cli::check(auth_file, renew).await,
         Cmd::OfferDump { stun } => {
             let mut peer = engine::chatgpt::Peer::new(&stun).await?;
             println!("{}", peer.offer().await?);
@@ -437,6 +487,22 @@ fn chatgpt_session_missing(c: &config::Config) -> Option<&std::path::Path> {
         .filter(|p| chatgpt && !p.exists())
 }
 
+/// Grok Bot is the main engine, but nobody has signed in yet.
+fn grok_session_missing(c: &config::Config) -> Option<&std::path::Path> {
+    c.grok_bot
+        .auth_file
+        .as_deref()
+        .filter(|p| c.engine == config::EngineKind::GrokBot && !p.exists())
+}
+
+fn no_grok_session(p: &std::path::Path) -> String {
+    tr!(
+        "нет входа Grok Bot ({}): звонки ждут dotvoice grok-login",
+        "no Grok Bot sign-in ({}): calls wait for dotvoice grok-login",
+        p.display()
+    )
+}
+
 /// Общее состояние + фоновые задачи (таймеры, HTTP-управление).
 fn start(c: config::Config, clock: Arc<dotvoice::clock::Clock>) -> Result<Arc<Runtime>> {
     // Проверяем основной движок сразу, чтобы не узнать об ошибке на звонке.
@@ -451,8 +517,14 @@ fn start(c: config::Config, clock: Arc<dotvoice::clock::Clock>) -> Result<Arc<Ru
                 p.display()
             )
         );
+    } else if let Some(p) = grok_session_missing(&c) {
+        tracing::warn!("{}", no_grok_session(p));
     } else {
         engine::Engine::from_config(&c)?;
+    }
+    if let Some(p) = c.grok_bot.auth_file.clone() {
+        let base = c.grok_bot.upstream.clone().unwrap_or_else(|| grok::API.into());
+        tokio::spawn(keep_grok_session(p, base));
     }
     if c.chatgpt.auth_kind == auth::AuthKind::Codex
         && let Some(p) = c.chatgpt.auth_file.clone()
@@ -560,6 +632,21 @@ async fn keep_chatgpt_session(path: PathBuf) {
                     tracing::warn!("{}", tr!("сессия ChatGPT: {e:#}", "ChatGPT session: {e:#}"))
                 }
             }
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(6 * 3600)).await;
+    }
+}
+
+/// The same for Grok Bot: a sign-in left unused must not run out. A test
+/// config renews against its test address, never the real service.
+async fn keep_grok_session(path: PathBuf, base: String) {
+    tokio::time::sleep(std::time::Duration::from_secs(120)).await;
+    let Ok(http) = grok::http() else { return };
+    loop {
+        if path.is_file()
+            && let Err(e) = grok::auth::fresh(&path, &http, &base).await
+        {
+            tracing::warn!("{e:#}");
         }
         tokio::time::sleep(std::time::Duration::from_secs(6 * 3600)).await;
     }

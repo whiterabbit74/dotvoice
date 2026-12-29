@@ -4,6 +4,7 @@
 
 pub mod chatgpt;
 pub mod gemini;
+pub mod grok_bot;
 pub mod mock;
 pub mod openai_rt;
 pub mod pipeline;
@@ -97,6 +98,7 @@ pub enum Engine {
     Realtime(Arc<openai_rt::RealtimeConfig>),
     Pipeline(Arc<pipeline::PipelineConfig>),
     Gemini(Arc<gemini::GeminiConfig>),
+    GrokBot(Arc<grok_bot::GrokBotConfig>),
 }
 
 impl Engine {
@@ -158,6 +160,9 @@ impl Engine {
                 section: c.gemini_live.clone(),
                 api_key: None,
             })),
+            EngineKind::GrokBot => {
+                Engine::GrokBot(Arc::new(grok_bot::GrokBotConfig::new(&c.grok_bot)?))
+            }
         })
     }
 
@@ -169,6 +174,7 @@ impl Engine {
             Engine::Realtime(_) => EngineKind::OpenaiRealtime,
             Engine::Pipeline(_) => EngineKind::Pipeline,
             Engine::Gemini(_) => EngineKind::GeminiLive,
+            Engine::GrokBot(_) => EngineKind::GrokBot,
         }
     }
 
@@ -183,6 +189,7 @@ impl Engine {
             Engine::Realtime(c) => openai_rt::run(c, params, io).await,
             Engine::Pipeline(c) => pipeline::run(c, params, io).await,
             Engine::Gemini(c) => gemini::run(c, params, io).await,
+            Engine::GrokBot(c) => grok_bot::run(c, params, io).await,
         }
     }
 }

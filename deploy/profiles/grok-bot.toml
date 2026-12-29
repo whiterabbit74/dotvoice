@@ -1,0 +1,5 @@
+# Your own Grok Bot, on your Grok account.
+engine = "grok_bot"
+[grok_bot]
+auth_file = "/data/local/etc/dotvoice/grok-auth.json"   # tools/grok-login.sh
+agent_id = "BOT-ID"        # tools/grok-login.sh prints your Bots and their ids

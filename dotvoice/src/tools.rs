@@ -1123,6 +1123,7 @@ pub fn engine_name(k: EngineKind) -> &'static str {
         EngineKind::OpenaiRealtime => "OpenAI Realtime",
         EngineKind::Pipeline => "pipeline",
         EngineKind::GeminiLive => "Gemini Live",
+        EngineKind::GrokBot => "Grok Bot",
     }
 }
 

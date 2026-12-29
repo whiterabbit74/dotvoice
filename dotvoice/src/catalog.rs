@@ -567,6 +567,7 @@ pub async fn list_models(cfg: &Config, part: &str, provider: &str) -> Result<Mod
             | ("tts", "command")
             | ("voice", "chatgpt")
             | ("voice", "chatgpt_dot")
+            | ("voice", "grok_bot")
     ) {
         return Ok(ModelsResponse {
             models: builtin_entries(part, provider),
@@ -1339,6 +1340,12 @@ pub async fn list_voices(
     }
     match (part, provider) {
         ("voice", "chatgpt") | ("voice", "chatgpt_dot") => Ok(chatgpt_voices()),
+        // The Bot speaks with the voice chosen in its own app.
+        ("voice", "grok_bot") => Ok(VoicesResponse {
+            voices: vec![],
+            note: None,
+            error: None,
+        }),
         ("voice", "openai_realtime") => Ok(VoicesResponse {
             voices: openai_voices_for_model(None),
             note: None,
